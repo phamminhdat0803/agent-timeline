@@ -1,0 +1,9 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+*.log
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.json
+.claude/settings.local.json

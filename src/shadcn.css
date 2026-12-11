@@ -1,0 +1,11 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-border: var(--line);
+  --color-ring: var(--accent, var(--colorBrandStroke1));
+  --color-scroll-thumb: color-mix(in srgb, var(--text-2, var(--colorNeutralForeground2)) 48%, transparent);
+}
+
+[data-slot="scroll-area-viewport"] { max-height: inherit; }
+[data-axes="vertical"] > [data-slot="scroll-area-viewport"] > div { display: block !important; }
