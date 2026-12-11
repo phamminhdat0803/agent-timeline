@@ -205,6 +205,7 @@ Chi tiết đã chốt khi làm (P3):
 - Không có gì → lấy phiên mở gần nhất của `(project, agent)` nếu `last_activity_at` cách hiện tại < `idle_minutes` (mặc định 20); nếu không thì tự đóng phiên cũ (`ended_at = last_activity_at`) và mở phiên mới.
 - Mỗi thao tác cập nhật `last_activity_at`.
 - *(P4)* MCP và hook của cùng một agent trên cùng dự án ghi vào **một** phiên: thao tác hook (có `external_id`) nhận phiên đang mở do MCP tạo (không có `external_id`) và gắn mã vào đó; `start_session` từ MCP chuyển `external_id` của phiên cũ sang phiên mới. Hai cửa sổ cùng agent (khác `external_id`) vẫn tách phiên. `start_session` theo `external_id` đã có không ghi đè mục tiêu sẵn có.
+- Phiên mang `external_id` đã đóng hoặc đã im lặng quá `idle_minutes`, trong khi cùng agent đang có phiên MCP chạy trên dự án (không có `external_id`) → thao tác hook vào phiên MCP đó, và `external_id` chuyển sang phiên này. Phiên cũ đóng lại và giữ nguyên các thao tác đã có. Trường hợp này gặp ở Codex: hook diff mang mã hội thoại, còn MCP mở mỗi việc một phiên không mang mã. Không có phiên MCP nào đang chạy thì vẫn mở lại phiên cũ như trước.
 
 ### 4.4 MCP bridge `agent-timeline-mcp.mjs`
 

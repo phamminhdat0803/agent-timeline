@@ -288,9 +288,38 @@ fn find_or_open_session(
     now: DateTime<Utc>,
     idle_minutes: i64,
 ) -> Result<i64> {
+    let threshold = iso(now - Duration::minutes(idle_minutes));
     if let Some(ext) = &external_id {
         if let Some((id, _)) = session_by_external(conn, agent, ext)? {
-            // Cùng một phiên của agent (vd session_id của Claude Code) → luôn gom về đó.
+            let (ended, last): (Option<String>, String) = conn.query_row(
+                "SELECT ended_at, last_activity_at FROM sessions WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if ended.is_some() || last < threshold {
+                // Phiên cũ của hội thoại đã nghỉ, trong khi agent đã mở việc mới bằng MCP
+                // (không có external_id, vd Codex chỉ biết mã hội thoại ở hook) → mã hội thoại
+                // chuyển sang phiên MCP đang chạy, để thao tác nằm đúng dưới việc hiện tại.
+                let current: Option<i64> = conn
+                    .query_row(
+                        "SELECT id FROM sessions
+                         WHERE project_id = ?1 AND agent = ?2 AND ended_at IS NULL AND external_id IS NULL
+                           AND last_activity_at >= ?3 AND id <> ?4
+                         ORDER BY last_activity_at DESC LIMIT 1",
+                        params![project_id, agent, threshold, id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if let Some(current) = current {
+                    conn.execute(
+                        "UPDATE sessions SET external_id = NULL, ended_at = COALESCE(ended_at, last_activity_at) WHERE id = ?1",
+                        [id],
+                    )?;
+                    conn.execute("UPDATE sessions SET external_id = ?2 WHERE id = ?1", params![current, ext])?;
+                    return Ok(current);
+                }
+            }
+            // Cùng một phiên của agent (vd session_id của Claude Code) → gom về đó, mở lại nếu đã đóng.
             conn.execute("UPDATE sessions SET ended_at = NULL WHERE id = ?1", [id])?;
             return Ok(id);
         }
@@ -306,7 +335,6 @@ fn find_or_open_session(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let threshold = iso(now - Duration::minutes(idle_minutes));
     if let Some((id, last, open_ext)) = open {
         if last < threshold {
             conn.execute("UPDATE sessions SET ended_at = last_activity_at WHERE id = ?1", [id])?;
@@ -713,6 +741,42 @@ mod tests {
         assert_ne!(s2, b);
         let (_, s) = log_event(&c, &hook("sửa 3"), false, 20, at(9)).unwrap();
         assert_eq!(s, b, "cửa sổ 1 vẫn về phiên của nó");
+    }
+
+    #[test]
+    fn hook_of_idle_conversation_moves_into_current_mcp_session() {
+        // Tái hiện Codex: hook diff mang mã hội thoại, còn MCP mở việc mới không có mã đó.
+        let c = open_in_memory().unwrap();
+        let cwd = r"D:\code\hrm";
+        let at = |m: i64| t("2026-12-11T04:00:00Z") + Duration::minutes(m);
+        let hook = |title: &str| {
+            let mut e = ev("Codex", cwd, title);
+            e.external_id = Some("codex:chat-1:hrm".into());
+            e.source = Some("hook".into());
+            e
+        };
+        let (_, old) = log_event(&c, &hook("sửa trước"), false, 20, at(0)).unwrap();
+        sweep(&c, at(60), 20).unwrap();
+
+        let mcp = |goal: &str| StartInput { agent: "Codex".into(), cwd: Some(cwd.into()), goal: Some(goal.into()), ..Default::default() };
+        let (a, _) = start_session(&c, &mcp("Việc A"), 20, at(120)).unwrap();
+        let (_, s) = log_event(&c, &hook("sửa trong A"), false, 20, at(121)).unwrap();
+        assert_eq!(s, a, "thao tác hook nằm dưới việc MCP đang chạy");
+        end_session(&c, &EndInput { session_id: Some(a), ..Default::default() }, at(125)).unwrap();
+
+        // Việc mới bắt đầu sau khi phiên trước đã đóng → mã hội thoại đi tiếp sang phiên mới.
+        let (b, _) = start_session(&c, &mcp("Việc B"), 20, at(170)).unwrap();
+        let (_, s) = log_event(&c, &hook("sửa trong B"), false, 20, at(171)).unwrap();
+        assert_eq!(s, b);
+        let per = |id: i64| count(&c, &format!("SELECT COUNT(*) FROM events WHERE session_id = {id}"));
+        assert_eq!((per(old), per(a), per(b)), (1, 1, 1), "phiên cũ giữ nguyên thao tác của nó");
+        assert_eq!(count(&c, "SELECT COUNT(*) FROM sessions WHERE external_id = 'codex:chat-1:hrm'"), 1);
+        assert_eq!(count(&c, &format!("SELECT COUNT(*) FROM sessions WHERE ended_at IS NULL AND id <> {b}")), 0);
+
+        // Không có việc MCP nào đang chạy → vẫn mở lại phiên của hội thoại như trước.
+        end_session(&c, &EndInput { session_id: Some(b), ..Default::default() }, at(175)).unwrap();
+        let (_, s) = log_event(&c, &hook("sửa lẻ"), false, 20, at(300)).unwrap();
+        assert_eq!(s, b);
     }
 
     #[test]
