@@ -174,46 +174,54 @@ pub fn list_events(conn: &Connection, limit: i64, project_id: Option<i64>) -> Re
 
 // ---------------- Chi tiết dự án ----------------
 
+/// Cột của phiên theo thứ tự `session_row` đọc (alias `s`).
+const SESSION_COLS: &str = "s.id, s.project_id, s.agent, s.model, s.branch, s.goal, s.summary, s.started_at, \
+     s.last_activity_at, s.ended_at, s.commit_hash, s.suggested_commit";
+const SESSION_COL_COUNT: usize = 12;
+
+fn session_row(r: &Row) -> rusqlite::Result<Session> {
+    Ok(Session {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        agent: r.get(2)?,
+        model: r.get(3)?,
+        branch: r.get(4)?,
+        goal: r.get(5)?,
+        summary: r.get(6)?,
+        started_at: r.get(7)?,
+        last_activity_at: r.get(8)?,
+        ended_at: r.get(9)?,
+        commit_hash: r.get(10)?,
+        suggested_commit: r.get(11)?,
+        event_count: 0,
+        file_count: 0,
+        kinds: BTreeMap::new(),
+        events: vec![],
+    })
+}
+
 /// Các phiên gần nhất của một dự án (mới nhất trước), kèm thao tác và số liệu từng phiên.
 pub fn recent_sessions(conn: &Connection, id: i64, limit: i64) -> Result<Vec<Session>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, project_id, agent, model, branch, goal, summary, started_at, last_activity_at, ended_at, commit_hash, suggested_commit
-         FROM sessions WHERE project_id = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2",
-    )?;
-    let mut sessions: Vec<Session> = stmt
-        .query_map(params![id, limit], |r| {
-            Ok(Session {
-                id: r.get(0)?,
-                project_id: r.get(1)?,
-                agent: r.get(2)?,
-                model: r.get(3)?,
-                branch: r.get(4)?,
-                goal: r.get(5)?,
-                summary: r.get(6)?,
-                started_at: r.get(7)?,
-                last_activity_at: r.get(8)?,
-                ended_at: r.get(9)?,
-                commit_hash: r.get(10)?,
-                suggested_commit: r.get(11)?,
-                event_count: 0,
-                file_count: 0,
-                kinds: BTreeMap::new(),
-                events: vec![],
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {SESSION_COLS} FROM sessions s WHERE s.project_id = ?1 ORDER BY s.started_at DESC, s.id DESC LIMIT ?2"
+    ))?;
+    let mut sessions: Vec<Session> = stmt.query_map(params![id, limit], session_row)?.collect::<rusqlite::Result<_>>()?;
+    attach_events(conn, &mut sessions)?;
+    Ok(sessions)
+}
 
-    let events = load_events(
-        conn,
-        "e.session_id IN (SELECT id FROM sessions WHERE project_id = ?1 ORDER BY started_at DESC, id DESC LIMIT ?2)",
-        &[&id, &limit],
-        None,
-    )?;
+/// Gắn thao tác (mới nhất trước), số đếm theo loại và số file vào từng phiên.
+fn attach_events(conn: &Connection, sessions: &mut [Session]) -> Result<()> {
+    let ids: Vec<i64> = sessions.iter().map(|s| s.id).collect();
     let mut by_session: HashMap<i64, Vec<EventRow>> = HashMap::new();
-    for e in events {
-        by_session.entry(e.session_id).or_default().push(e);
+    for chunk in ids.chunks(500) {
+        let marks = vec!["?"; chunk.len()].join(",");
+        let args: Vec<&dyn ToSql> = chunk.iter().map(|id| id as &dyn ToSql).collect();
+        for e in load_events(conn, &format!("e.session_id IN ({marks})"), &args, None)? {
+            by_session.entry(e.session_id).or_default().push(e);
+        }
     }
-    for s in &mut sessions {
+    for s in sessions.iter_mut() {
         let evs = by_session.remove(&s.id).unwrap_or_default();
         let mut paths = HashSet::new();
         for e in &evs {
@@ -226,7 +234,68 @@ pub fn recent_sessions(conn: &Connection, id: i64, limit: i64) -> Result<Vec<Ses
         s.file_count = paths.len() as i64;
         s.events = evs;
     }
-    Ok(sessions)
+    Ok(())
+}
+
+// ---------------- Theo ngày (swimlane, heatmap) ----------------
+
+/// Số phiên tối đa trả về cho một khoảng ngày trên swimlane.
+pub const DAY_SESSION_LIMIT: i64 = 500;
+
+/// Phiên có hoạt động trong `[from, to)`, cũ nhất trước. Phiên còn mở (đã qua `sweep`) được coi
+/// là kéo dài tới hiện tại. `threshold` là mốc "đang chạy" (`running_threshold`).
+pub fn day_sessions(
+    conn: &Connection,
+    project_id: Option<i64>,
+    from: &str,
+    to: &str,
+    threshold: &str,
+) -> Result<Vec<DaySession>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {SESSION_COLS}, p.name, (s.ended_at IS NULL AND s.last_activity_at >= ?4)
+         FROM sessions s JOIN projects p ON p.id = s.project_id
+         WHERE s.started_at < ?2 AND (s.ended_at IS NULL OR s.ended_at >= ?1) AND (?3 IS NULL OR s.project_id = ?3)
+         ORDER BY s.started_at, s.id LIMIT {DAY_SESSION_LIMIT}"
+    ))?;
+    let rows: Vec<(Session, String, bool)> = stmt
+        .query_map(params![from, to, project_id, threshold], |r| {
+            Ok((session_row(r)?, r.get(SESSION_COL_COUNT)?, r.get(SESSION_COL_COUNT + 1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let (mut sessions, extra): (Vec<Session>, Vec<(String, bool)>) =
+        rows.into_iter().map(|(s, name, running)| (s, (name, running))).unzip();
+    attach_events(conn, &mut sessions)?;
+    Ok(sessions
+        .into_iter()
+        .zip(extra)
+        .map(|(session, (project_name, running))| DaySession { session, project_name, running })
+        .collect())
+}
+
+/// Số thao tác theo ngày (giờ máy) kể từ `from`, tăng dần theo ngày; ngày không có thao tác thì không có dòng.
+pub fn activity_days(conn: &Connection, project_id: Option<i64>, from: &str) -> Result<Vec<DayCount>> {
+    let mut stmt = conn.prepare(
+        "SELECT date(ts, 'localtime') AS d, COUNT(*) FROM events
+         WHERE ts >= ?1 AND (?2 IS NULL OR project_id = ?2)
+         GROUP BY d ORDER BY d",
+    )?;
+    let days = stmt
+        .query_map(params![from, project_id], |r| Ok(DayCount { day: r.get(0)?, count: r.get(1)? }))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(days)
+}
+
+/// Phiên đang chạy mà agent im lặng từ chừng này phút: thường là agent đang chờ người dùng trả lời.
+pub const WAITING_MINUTES: i64 = 3;
+
+/// (số phiên đang chạy, trong đó bao nhiêu phiên im lặng ≥ `WAITING_MINUTES`), cho icon khay.
+pub fn live_counts(conn: &Connection, now: DateTime<Utc>, threshold: &str) -> Result<(i64, i64)> {
+    Ok(conn.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(last_activity_at < ?2), 0) FROM sessions
+         WHERE ended_at IS NULL AND last_activity_at >= ?1",
+        params![threshold, iso(now - Duration::minutes(WAITING_MINUTES))],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
 }
 
 pub fn get_project(conn: &Connection, id: i64, now: DateTime<Utc>, threshold: &str) -> Result<ProjectDetail> {
@@ -634,5 +703,76 @@ mod tests {
         assert!(mark_session_committed(&c, sid, "abc; DROP").is_err());
         mark_session_committed(&c, sid, " 7d4bcad ").unwrap();
         assert!(mark_session_committed(&c, 9999, "abc").is_err());
+    }
+
+    #[test]
+    fn day_sessions_overlap_range_and_carry_events() {
+        let c = open_in_memory().unwrap();
+        let t0 = t("2026-12-10T09:00:00Z");
+        log_event(&c, &edit("Claude Code", r"D:\a", &["x.ts"]), false, 20, t0).unwrap();
+        log_event(&c, &edit("Claude Code", r"D:\a", &["y.ts"]), false, 20, t0 + Duration::minutes(10)).unwrap();
+        let t1 = t("2026-12-11T09:00:00Z");
+        log_event(&c, &edit("Kiro", r"D:\b", &["z.ts"]), false, 20, t1).unwrap();
+        let later = t("2026-12-11T12:00:00Z");
+        crate::ingest::sweep(&c, later, 20).unwrap();
+        let th = running_threshold(later, 20);
+
+        let day1 = day_sessions(&c, None, "2026-12-10T00:00:00.000Z", "2026-12-11T00:00:00.000Z", &th).unwrap();
+        assert_eq!(day1.len(), 1);
+        let s = &day1[0];
+        assert_eq!((s.session.agent.as_str(), s.project_name.as_str(), s.running), ("Claude Code", "a", false));
+        assert_eq!((s.session.event_count, s.session.file_count, s.session.events.len()), (2, 2, 2));
+        assert_eq!(s.session.ended_at.as_deref(), Some("2026-12-10T09:10:00.000Z"), "sweep đóng phiên ở lần hoạt động cuối");
+
+        let both = day_sessions(&c, None, "2026-12-10T00:00:00.000Z", "2026-12-12T00:00:00.000Z", &th).unwrap();
+        assert_eq!(both.iter().map(|s| s.session.agent.as_str()).collect::<Vec<_>>(), ["Claude Code", "Kiro"], "cũ nhất trước");
+        let kiro_project = both[1].session.project_id;
+        let only_b = day_sessions(&c, Some(kiro_project), "2026-12-10T00:00:00.000Z", "2026-12-12T00:00:00.000Z", &th).unwrap();
+        assert_eq!(only_b.len(), 1);
+        assert!(day_sessions(&c, None, "2026-12-11T09:30:00.000Z", "2026-12-12T00:00:00.000Z", &th).unwrap().is_empty(),
+            "phiên đã đóng trước khoảng thì không tính");
+
+        // Phiên còn chạy: kéo dài tới hiện tại nên khoảng nào sau lúc bắt đầu cũng thấy.
+        let now = t("2026-12-11T15:00:00Z");
+        log_event(&c, &edit("Cursor", r"D:\a", &[]), false, 20, now - Duration::minutes(5)).unwrap();
+        let live = day_sessions(&c, None, &iso(now - Duration::minutes(1)), &iso(now + Duration::minutes(1)), &running_threshold(now, 20)).unwrap();
+        assert_eq!(live.len(), 1);
+        assert!(live[0].running && live[0].session.ended_at.is_none());
+    }
+
+    #[test]
+    fn activity_days_counts_by_local_day() {
+        use chrono::Local;
+        let c = open_in_memory().unwrap();
+        let times = [t("2026-12-09T23:30:00Z"), t("2026-12-10T09:00:00Z"), t("2026-12-10T09:05:00Z"), t("2026-12-11T09:00:00Z")];
+        for (i, at) in times.iter().enumerate() {
+            let cwd = if i == 3 { r"D:\b" } else { r"D:\a" };
+            log_event(&c, &edit("Claude Code", cwd, &[]), false, 20, *at).unwrap();
+        }
+        let local_day = |at: &DateTime<Utc>| at.with_timezone(&Local).format("%Y-%m-%d").to_string();
+        let mut expected: BTreeMap<String, i64> = BTreeMap::new();
+        for at in &times {
+            *expected.entry(local_day(at)).or_default() += 1;
+        }
+        let got = activity_days(&c, None, "2026-12-01T00:00:00.000Z").unwrap();
+        assert_eq!(got.iter().map(|d| (d.day.clone(), d.count)).collect::<BTreeMap<_, _>>(), expected);
+        assert!(got.windows(2).all(|w| w[0].day < w[1].day), "tăng dần theo ngày");
+
+        let b: i64 = c.query_row("SELECT id FROM projects WHERE slug = 'b'", [], |r| r.get(0)).unwrap();
+        assert_eq!(activity_days(&c, Some(b), "2026-12-01T00:00:00.000Z").unwrap(), [DayCount { day: local_day(&times[3]), count: 1 }]);
+        let from_last = activity_days(&c, None, &iso(times[3])).unwrap();
+        assert_eq!(from_last.iter().map(|d| d.count).sum::<i64>(), 1, "chỉ tính từ `from`");
+    }
+
+    #[test]
+    fn live_counts_split_running_and_waiting() {
+        let c = open_in_memory().unwrap();
+        let now = t("2026-12-11T10:00:00Z");
+        log_event(&c, &edit("Claude Code", r"D:\a", &[]), false, 20, now - Duration::minutes(1)).unwrap();
+        log_event(&c, &edit("Kiro", r"D:\b", &[]), false, 20, now - Duration::minutes(WAITING_MINUTES + 2)).unwrap();
+        log_event(&c, &edit("Cursor", r"D:\c", &[]), false, 20, now - Duration::minutes(40)).unwrap();
+        crate::ingest::sweep(&c, now, 20).unwrap();
+        assert_eq!(live_counts(&c, now, &running_threshold(now, 20)).unwrap(), (2, 1));
+        assert_eq!(live_counts(&c, now + Duration::hours(1), &running_threshold(now + Duration::hours(1), 20)).unwrap(), (0, 0));
     }
 }

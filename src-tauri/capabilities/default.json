@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Quyền cho cửa sổ chính",
-  "windows": ["main"],
+  "description": "Quyền cho cửa sổ chính và cửa sổ Màn hình Live",
+  "windows": ["main", "live"],
   "permissions": [
     "core:default",
     "core:window:allow-minimize",
@@ -11,6 +11,8 @@
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "core:window:allow-set-title",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
     "dialog:allow-open"
   ]
 }

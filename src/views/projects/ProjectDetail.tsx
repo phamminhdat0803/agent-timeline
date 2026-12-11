@@ -5,14 +5,15 @@ import { Button, Checkbox, MessageBar, MessageBarActions, MessageBarBody, Tab, T
 import { ArrowUndoRegular, ChevronDownRegular, ChevronRightRegular, DeleteRegular, EditRegular } from "@fluentui/react-icons";
 import { api } from "../../api";
 import { useApp, useNewIds } from "../../context";
-import { dateLabel, dayKey, dayLabel, ddmm, deadlineInfo, duration, hhmm } from "../../format";
+import { dateLabel, dayKey, dayLabel, ddmm, deadlineInfo, duration, hhmm, shortHash } from "../../format";
 import type { Kind, Milestone, ProjectDetail, ReportScope } from "../../types";
 import { AgentChip, DiffCount, FileList, KindChip, LiveDot, StatusDot } from "../../components/bits";
+import { DayView } from "./DayView";
 import { EventTable } from "./EventTable";
 import { Kv } from "./AllProjects";
-import { projectLook, type Selection } from "./shared";
+import { projectLook, type SelectFn, type Selection } from "./shared";
 
-type TabKey = "timeline" | "milestones" | "files";
+type TabKey = "timeline" | "days" | "milestones" | "files";
 
 export function ProjectDetailView({
   d,
@@ -27,7 +28,7 @@ export function ProjectDetailView({
 }: {
   d: ProjectDetail;
   sel: Selection;
-  setSel: (s: Selection) => void;
+  setSel: SelectFn;
   scope: ReportScope;
   filters: ReactNode;
   invalidRange: boolean;
@@ -108,6 +109,7 @@ export function ProjectDetailView({
           setTab(v.value as TabKey);
         }}>
           <Tab value="timeline">Timeline agent</Tab>
+          <Tab value="days">Theo ngày</Tab>
           <Tab value="milestones">Mốc dự án ({d.milestones.length})</Tab>
           <Tab value="files">File thay đổi</Tab>
         </TabList>
@@ -167,11 +169,11 @@ export function ProjectDetailView({
                     <tr
                       className={"grp" + (sel?.type === "session" && sel.id === s.id ? " on" : "")}
                       onClick={() => setSel({ type: "session", id: s.id })}
-                      onDoubleClick={() => toggle(s.id)}
+                      onDoubleClick={() => setSel({ type: "session", id: s.id }, { reveal: true })}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          setSel({ type: "session", id: s.id });
+                          setSel({ type: "session", id: s.id }, { reveal: true });
                         } else if (e.key === "ArrowRight" && !open) toggle(s.id);
                         else if (e.key === "ArrowLeft" && open) toggle(s.id);
                       }}
@@ -191,6 +193,8 @@ export function ProjectDetailView({
                               e.stopPropagation();
                               toggle(s.id);
                             }}
+                            // Bấm nhanh nút mũi tên hai lần chỉ mở/thu gọn phiên, không mở Chi tiết.
+                            onDoubleClick={(e) => e.stopPropagation()}
                             style={{ minWidth: 20, width: 20, height: 20, padding: 0 }}
                           />
                           <AgentChip agent={s.agent} size={18} />
@@ -216,7 +220,7 @@ export function ProjectDetailView({
                             }}
                           >
                             {s.commit_hash ? (
-                              <span className="add">✓ {s.commit_hash}</span>
+                              <span className="add" title={s.commit_hash}>✓ {shortHash(s.commit_hash)}</span>
                             ) : s.file_count ? (
                               "chưa commit"
                             ) : (
@@ -233,10 +237,11 @@ export function ProjectDetailView({
                           data-event-id={e.id}
                           className={(sel?.type === "event" && sel.id === e.id ? "on" : "") + (fresh.has(e.id) ? " flash" : "")}
                           onClick={() => setSel({ type: "event", id: e.id })}
+                          onDoubleClick={() => setSel({ type: "event", id: e.id }, { reveal: true })}
                           onKeyDown={(k) => {
                             if (k.key === "Enter" || k.key === " ") {
                               k.preventDefault();
-                              setSel({ type: "event", id: e.id });
+                              setSel({ type: "event", id: e.id }, { reveal: true });
                             }
                           }}
                           tabIndex={0}
@@ -272,6 +277,8 @@ export function ProjectDetailView({
             của dự án, thao tác sẽ hiện ở đây ngay.
           </div>
         )}
+
+        {tab === "days" && <DayView projectId={p.id} sel={sel} setSel={setSel} />}
 
         {tab === "milestones" && (
           <table className="grid">

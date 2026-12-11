@@ -75,6 +75,23 @@ pub struct Session {
     pub events: Vec<EventRow>,
 }
 
+/// Phiên trên swimlane "Theo ngày": phiên đầy đủ kèm tên dự án và cờ đang chạy.
+#[derive(Debug, Clone, Serialize)]
+pub struct DaySession {
+    #[serde(flatten)]
+    pub session: Session,
+    pub project_name: String,
+    pub running: bool,
+}
+
+/// Số thao tác trong một ngày (giờ máy), cho heatmap.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DayCount {
+    /// `YYYY-MM-DD`
+    pub day: String,
+    pub count: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Milestone {
     pub id: i64,

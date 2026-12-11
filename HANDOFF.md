@@ -6,6 +6,8 @@ Hai lỗi giao diện ở màn **Dự án & timeline**, cùng vài việc còn m
 
 ## 1. Cột Chi tiết đã ẩn mà bấm một dòng vẫn bật lại
 
+> **Đã sửa** (nhánh `fix/detail-pane-and-short-hash`): `SelectFn` với `{ reveal }` trong `shared.ts`; chốt theo đề xuất bên dưới cho cả hai chỗ xung đột nháy đúp; SPEC §5.3 và §9 đã cập nhật.
+
 **Hiện tại.** `select()` trong `src/views/projects/ProjectsView.tsx` (dòng ~71) luôn gọi `panels.right.show()`:
 
 ```ts
@@ -49,6 +51,8 @@ Gợi ý cách làm:
 ---
 
 ## 2. Mã commit hiện đủ 40 ký tự
+
+> **Đã sửa** (nhánh `fix/detail-pane-and-short-hash`): `shortHash` trong `src/format.ts`, nút “Sao chép” ở cột Chi tiết; DB và bản xuất không đổi.
 
 **Hiện tại.**
 - `DetailPane.tsx` ~dòng 171 in nguyên `session.commit_hash`.

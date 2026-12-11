@@ -48,7 +48,7 @@ import { AllProjects } from "./AllProjects";
 import { ProjectDetailView } from "./ProjectDetail";
 import { DetailPane } from "./DetailPane";
 import { DateFilter, ExportMenu, dateBounds, rangeInvalid, type DateRange } from "./ReportControls";
-import { FILTERS, projectLook, type FilterKey, type OverviewTab, type Selection } from "./shared";
+import { FILTERS, projectLook, type FilterKey, type OverviewTab, type SelectFn, type Selection } from "./shared";
 
 type DialogKind = null | "new" | "edit" | "milestone" | "delete";
 
@@ -68,9 +68,10 @@ export function ProjectsView({ projectId }: { projectId: number | null }) {
   const [editing, setEditing] = useState<Milestone | null>(null);
 
   useEffect(() => { setSel(null); panels.closeOverlay(); }, [projectId]);
-  const select = (value: Selection) => {
+  // Selection vẫn giữ khi cột Chi tiết ẩn: mở lại bằng toolbar là thấy ngay dòng đang chọn.
+  const select: SelectFn = (value, { reveal = false } = {}) => {
     setSel(value);
-    if (value) panels.right.show();
+    if (value && reveal && !panels.right.open) panels.right.show();
   };
 
   // Dữ liệu chi tiết có thể còn là của dự án trước trong lúc tải.

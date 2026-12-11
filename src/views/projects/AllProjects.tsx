@@ -7,9 +7,10 @@ import { useData } from "../../context";
 import { ago } from "../../format";
 import type { Project, ReportScope } from "../../types";
 import { AgentChip, LiveDot, StatusDot } from "../../components/bits";
+import { DayView } from "./DayView";
 import { EventTable } from "./EventTable";
 import { Gantt } from "./Gantt";
-import type { OverviewTab, Selection } from "./shared";
+import type { OverviewTab, SelectFn, Selection } from "./shared";
 
 export function AllProjects({
   projects,
@@ -23,7 +24,7 @@ export function AllProjects({
 }: {
   projects: Project[];
   sel: Selection;
-  setSel: (s: Selection) => void;
+  setSel: SelectFn;
   tab: OverviewTab;
   setTab: (tab: OverviewTab) => void;
   scope: ReportScope;
@@ -52,6 +53,7 @@ export function AllProjects({
       <div className="tabbar">
         <TabList size="small" selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as OverviewTab)}>
           <Tab value="events">Hoạt động</Tab>
+          <Tab value="days">Theo ngày</Tab>
           <Tab value="gantt">Timeline dự án</Tab>
           <Tab value="agents">Agent ({agents.data?.length ?? 0})</Tab>
         </TabList>
@@ -61,6 +63,8 @@ export function AllProjects({
 
       <ScrollArea className="pbody" axes={tab === "gantt" ? "both" : "vertical"}>
         {tab === "events" && <EventTable scope={scope} sel={sel} setSel={setSel} invalid={invalidRange} />}
+
+        {tab === "days" && <DayView projectId={null} sel={sel} setSel={setSel} />}
 
         {tab === "gantt" && <Gantt projects={projects} />}
 

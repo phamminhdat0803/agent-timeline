@@ -251,6 +251,137 @@ table.grid { display: table; width: 100%; border-collapse: separate; border-spac
 }
 .gantt .today { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; background: #ca5010; }
 
+/* ---------- Theo ngày: heatmap + swimlane ---------- */
+.dayview { display: flex; flex-direction: column; }
+.heat { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.heat-months { position: relative; height: 16px; margin-left: 28px; font-size: 11px; color: var(--text-2); }
+.heat-months span { position: absolute; top: 0; white-space: nowrap; }
+.heat-body { display: flex; gap: 4px; }
+.heat-wd { display: grid; grid-template-rows: repeat(7, 11px); gap: 3px; width: 24px; font-size: 10px; line-height: 11px; color: var(--text-2); }
+.heat-grid { display: grid; grid-template-rows: repeat(7, 11px); gap: 3px; }
+.heat-cell { width: 11px; height: 11px; border-radius: 2px; background: var(--line); cursor: pointer; }
+.heat-cell[data-level="1"] { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.heat-cell[data-level="2"] { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+.heat-cell[data-level="3"] { background: color-mix(in srgb, var(--accent) 75%, transparent); }
+.heat-cell[data-level="4"] { background: var(--accent); }
+.heat-grid .heat-cell:hover { outline: 1px solid var(--text-2); }
+.heat-cell.on { outline: 2px solid var(--colorNeutralForeground1); }
+.heat-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 12px; }
+.heat-legend .heat-cell { cursor: default; }
+
+.swim { padding: 8px 0 16px; }
+.swim-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 0 14px 8px 10px; }
+.swim-day { min-width: 128px; text-align: center; font-weight: 600; }
+.swim-sum { margin-left: 8px; }
+.swim-hint { margin-left: auto; font-size: 12px; }
+.swim-grid { display: grid; grid-template-columns: 184px minmax(0, 1fr); padding-right: 22px; }
+.swim-label { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line); }
+.swim-label-sub { display: block; font-size: 11px; }
+.swim-axis { position: relative; height: 22px; border-bottom: 1px solid var(--line); }
+.swim-axis span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 11px; color: var(--text-2); }
+.swim-axis span:first-child { transform: none; }
+.swim-axis span:last-child { transform: translateX(-100%); }
+.swim-track { position: relative; border-bottom: 1px solid var(--line); }
+.swim-hour { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.swim-now { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; margin-left: -1px; background: #ca5010; }
+.swim-bar {
+  position: absolute; z-index: 1; display: flex; align-items: flex-start; gap: 6px; height: 24px; min-width: 6px;
+  padding: 2px 6px 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 14px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); border-left: 3px solid var(--c); border-radius: 4px;
+  background: color-mix(in srgb, var(--c) 20%, var(--pane-solid));
+}
+.swim-bar:hover { background: color-mix(in srgb, var(--c) 30%, var(--pane-solid)); }
+.swim-bar.on { outline: 2px solid var(--c); outline-offset: 1px; }
+.swim-bar:focus-visible { outline: 2px solid var(--colorStrokeFocus2); outline-offset: 1px; }
+.swim-bar.running { border-right: 2px dashed var(--c); }
+.swim-bar-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.swim-bar .livedot { margin: 3px 0 0 auto; }
+/* Vạch thao tác: nét 2px nhưng vùng bấm rộng 7px. */
+.swim-tick { position: absolute; bottom: 0; width: 7px; height: 9px; margin-left: -3.5px; }
+.swim-tick::after { content: ""; position: absolute; bottom: 2px; left: 2.5px; width: 2px; height: 6px; border-radius: 1px; background: var(--k); }
+.swim-tick:hover::after { height: 9px; }
+.swim-tick.on::after { left: 2px; width: 3px; height: 9px; background: var(--colorNeutralForeground1); }
+@container timeline (max-width: 800px) {
+  .swim-grid { grid-template-columns: 128px minmax(0, 1fr); }
+  .swim-label-sub, .swim-hint { display: none; }
+}
+
+/* ---------- Màn hình Live ---------- */
+/* Trong app: cùng cỡ chữ với các màn khác (KPI như .kv, dòng như bảng thao tác).
+   Cửa sổ riêng (.display): chữ lớn để đọc từ xa trên màn hình phụ. */
+.app.live-window { background: var(--mica); }
+.live {
+  --lv-clock: 16px; --lv-kpi: 16px; --lv-kpi-k: 11px; --lv-title: 13px; --lv-sub: 12px; --lv-time: 12px;
+  --lv-name: 13px; --lv-text: 13px; --lv-small: 12px; --lv-av: 18px; --lv-x: 14px; --lv-y: 7px; --lv-side: minmax(260px, 320px);
+  flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; container-name: live;
+  background: var(--pane);
+}
+.live.display {
+  --lv-clock: 30px; --lv-kpi: 24px; --lv-kpi-k: 12px; --lv-title: 16px; --lv-sub: 13px; --lv-time: 14px;
+  --lv-name: 15px; --lv-text: 14px; --lv-small: 13px; --lv-av: 28px; --lv-x: 22px; --lv-y: 10px; --lv-side: minmax(300px, 380px);
+}
+.live-head { flex: none; display: flex; align-items: stretch; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.live-who { flex: 1 1 220px; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px var(--lv-x); }
+.live-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px;
+  color: #0e7a0b; background: #13a10e1f; font-size: 11px; font-weight: 700; letter-spacing: .08em;
+}
+.display .live-badge { padding: 4px 12px; font-size: 13px; }
+.dark .live-badge { color: #6ccb5f; }
+.live-clock { display: flex; flex-direction: column; line-height: 1.2; }
+.live-clock .mono { font-size: var(--lv-clock); font-weight: 600; }
+.live-clock .muted { font-size: var(--lv-small); }
+.live-clock .muted::first-letter { text-transform: uppercase; }
+.live-kpi { flex: none; display: flex; flex-direction: column; justify-content: center; padding: 6px 12px; white-space: nowrap; border-left: 1px solid var(--line); }
+.display .live-kpi { padding: 8px 18px; }
+.live-kpi .v { font-size: var(--lv-kpi); font-weight: 600; line-height: 1.25; }
+.live-kpi .k { color: var(--text-2); font-size: var(--lv-kpi-k); }
+.live-kpi.ok .v { color: #0e7a0b; }
+.dark .live-kpi.ok .v { color: #6ccb5f; }
+.live-kpi.warn .v { color: var(--warn); }
+.live-actions { display: flex; align-items: center; gap: 4px; padding: 0 8px; border-left: 1px solid var(--line); }
+.display .live-actions { gap: 8px; padding: 0 var(--lv-x); }
+.live-body { flex: 1; display: grid; grid-template-columns: var(--lv-side) minmax(0, 1fr); min-height: 0; }
+.live-agents { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px; overflow: auto; border-right: 1px solid var(--line); }
+.display .live-agents { gap: 10px; padding: 14px; }
+.live-feed { min-height: 0; overflow: auto; }
+.live-h { color: var(--text-2); font-size: 12px; font-weight: 600; }
+.live-agents .live-h { padding: 0 2px; }
+.live-feed .live-h { position: sticky; top: 0; z-index: 1; padding: 8px var(--lv-x); background: var(--pane-solid); border-bottom: 1px solid var(--line); }
+.live-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid #13a10e;
+  border-radius: 6px; background: var(--pane-solid); font-size: var(--lv-text);
+}
+.display .live-card { gap: 6px; padding: 12px; border-left-width: 4px; border-radius: 8px; }
+.live-card.waiting { border-left-color: #ca5010; }
+.live-card b { font-size: var(--lv-name); }
+.live-card .row .muted { font-size: var(--lv-small); }
+.live-pill { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; white-space: nowrap; }
+.display .live-pill { padding: 2px 8px; font-size: 12px; }
+.live-pill.ok { color: #0e7a0b; background: #13a10e1a; }
+.dark .live-pill.ok { color: #6ccb5f; }
+.live-pill.warn { color: var(--warn); background: #ca50101f; }
+.live-last { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--lv-small); }
+.live-meta { font-size: 11px; }
+.display .live-meta { font-size: 12px; }
+.live-row {
+  display: grid; grid-template-columns: calc(var(--lv-time) * 3.6) var(--lv-av) minmax(0, 1fr) 92px minmax(0, 22%) 76px;
+  align-items: center; gap: 10px; padding: var(--lv-y) var(--lv-x); border-bottom: 1px solid var(--line);
+}
+.display .live-row { grid-template-columns: 58px var(--lv-av) minmax(0, 1fr) 100px minmax(0, 22%) 86px; gap: 12px; }
+.live-row.flash { animation: flash 1.8s ease-out; }
+.live-time { color: var(--text-2); font-size: var(--lv-time); }
+.live-main { min-width: 0; }
+.live-title { font-size: var(--lv-title); font-weight: 600; }
+.live-sub { font-size: var(--lv-sub); }
+.live-diff { text-align: right; }
+@container live (max-width: 900px) {
+  .live-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .live-agents { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .live-row, .display .live-row { grid-template-columns: calc(var(--lv-time) * 3.6) var(--lv-av) minmax(0, 1fr) 28px; }
+  .live-row .kind-label, .live-files, .live-diff { display: none; }
+}
+
 /* ---------- Tiện ích ---------- */
 .mono { font-family: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace; font-size: 12px; }
 .muted { color: var(--text-2); }

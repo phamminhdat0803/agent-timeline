@@ -1,8 +1,14 @@
-import type { EventRow, Project } from "../../types";
+import type { EventRow, Project, Session } from "../../types";
 import { deadlineInfo } from "../../format";
 
-export type Selection = { type: "event"; id: number; row?: EventRow } | { type: "session"; id: number } | null;
-export type OverviewTab = "events" | "gantt" | "agents";
+/** `row` mang sẵn dữ liệu khi dòng không nằm trong chi tiết dự án đang mở (tab Hoạt động, swimlane ở Tất cả dự án). */
+export type Selection = { type: "event"; id: number; row?: EventRow } | { type: "session"; id: number; row?: Session } | null;
+/**
+ * Chọn một dòng. `reveal` mở cột Chi tiết nếu đang ẩn (nháy đúp, Enter/Space);
+ * bấm một lần chỉ chọn và tô sáng, không bật lại cột người dùng đã ẩn.
+ */
+export type SelectFn = (selection: Selection, options?: { reveal?: boolean }) => void;
+export type OverviewTab = "events" | "days" | "gantt" | "agents";
 
 /** Màu và nhãn trạng thái hiển thị của dự án (SPEC §3.2). */
 export function projectLook(p: Project): { color: string; label: string } {

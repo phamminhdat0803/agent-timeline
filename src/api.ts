@@ -4,6 +4,8 @@
 
 import type {
   AgentInfo,
+  DayCount,
+  DaySession,
   EventRow,
   ExportFormat,
   FileDiff,
@@ -60,7 +62,42 @@ export const api = {
   setIdleMinutes: (minutes: number) => call<void>("set_idle_minutes", { minutes }),
   restartServer: () => call<void>("restart_server"),
   isMica: () => call<boolean>("is_mica"),
+  /** Phiên có hoạt động trong `[from, to)` (ISO), cũ nhất trước. */
+  daySessions: (from: string, to: string, projectId: number | null = null) =>
+    call<DaySession[]>("list_day_sessions", { projectId, from, to }),
+  /** Số thao tác theo ngày (giờ máy) kể từ `from` (ISO). */
+  activityDays: (from: string, projectId: number | null = null) =>
+    call<DayCount[]>("get_activity_days", { projectId, from }),
+  /** Mở Màn hình Live ở cửa sổ riêng (trên trình duyệt: tab mới). */
+  openLiveWindow: async () => {
+    if (isTauri) return call<void>("open_live_window");
+    window.open(`${location.pathname}#live`, "atl-live");
+  },
 };
+
+/** Đang ở cửa sổ "Màn hình Live": trong Tauri là cửa sổ nhãn `live`, trên trình duyệt là trang `#live`. */
+export async function isLiveWindow(): Promise<boolean> {
+  if (!isTauri) return location.hash === "#live";
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow().label === "live";
+}
+
+/** Bật/tắt toàn màn hình cho cửa sổ hiện tại. Trả về trạng thái mới. */
+export async function toggleFullscreen(): Promise<boolean> {
+  if (isTauri) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    const w = getCurrentWindow();
+    const next = !(await w.isFullscreen());
+    await w.setFullscreen(next);
+    return next;
+  }
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return false;
+  }
+  await document.documentElement.requestFullscreen();
+  return true;
+}
 
 /** Gộp các thông báo đến dồn dập (hook ghi nhiều thao tác liền nhau) thành một lần tải lại. */
 const COALESCE_MS = 150;

@@ -18,7 +18,7 @@ import type {
   Stats,
   ReportScope,
 } from "./types";
-import { dayKey } from "./format";
+import { dayKey, localDay } from "./format";
 
 // ---------- Bảng thô (giống schema SQLite) ----------
 
@@ -592,6 +592,27 @@ const handlers: Record<string, (a: Args) => unknown> = {
     }).sort(byTsDesc).map(eventRow);
   },
   list_agents: () => agents(),
+  list_day_sessions: (a) => {
+    const [from, to, pid] = [a.from as string, a.to as string, a.projectId as number | null | undefined];
+    return db.sessions
+      .filter((s) => (pid == null || s.project_id === pid) && s.started_at < to && (!s.ended_at || s.ended_at >= from))
+      .sort((x, y) => x.started_at.localeCompare(y.started_at) || x.id - y.id)
+      .slice(0, 500)
+      .map((s) => ({
+        ...sessionView(s),
+        project_name: db.projects.find((p) => p.id === s.project_id)!.name,
+        running: isRunning(s),
+      }));
+  },
+  get_activity_days: (a) => {
+    const counts = new Map<string, number>();
+    for (const e of db.events) {
+      if (e.ts < (a.from as string) || (a.projectId != null && e.project_id !== a.projectId)) continue;
+      const day = localDay(e.ts);
+      counts.set(day, (counts.get(day) ?? 0) + 1);
+    }
+    return [...counts].sort(([x], [y]) => x.localeCompare(y)).map(([day, count]) => ({ day, count }));
+  },
   create_project: (a) => {
     const input = a.input as NewProjectInput;
     const base = slugify(input.name);
@@ -711,6 +732,8 @@ const READS = new Set([
   "get_settings",
   "get_event_files",
   "is_mica",
+  "list_day_sessions",
+  "get_activity_days",
 ]);
 
 export async function mockCall(cmd: string, args: Args): Promise<unknown> {

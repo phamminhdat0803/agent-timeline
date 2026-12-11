@@ -3,6 +3,7 @@ import type { Milestone } from "./types";
 
 export type Route =
   | { view: "projects"; projectId: number | null }
+  | { view: "live" }
   | { view: "mcp" }
   | { view: "settings" };
 

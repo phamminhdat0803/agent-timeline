@@ -4,6 +4,8 @@ import { Tooltip } from "@fluentui/react-components";
 import {
   BoardFilled,
   BoardRegular,
+  LiveFilled,
+  LiveRegular,
   PlugConnectedFilled,
   PlugConnectedRegular,
   SettingsFilled,
@@ -100,6 +102,13 @@ export function Rail() {
         route.view === "projects",
         <BoardRegular fontSize={20} />,
         <BoardFilled fontSize={20} />,
+      )}
+      {btn(
+        { view: "live" },
+        "Màn hình Live",
+        route.view === "live",
+        <LiveRegular fontSize={20} />,
+        <LiveFilled fontSize={20} />,
       )}
       {btn(
         { view: "mcp" },

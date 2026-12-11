@@ -72,6 +72,18 @@ export interface Session {
   events: EventRow[]; // mới nhất trước
 }
 
+/** Phiên trên swimlane "Theo ngày" (lệnh `list_day_sessions`). */
+export interface DaySession extends Session {
+  project_name: string;
+  running: boolean;
+}
+
+/** Số thao tác trong một ngày (giờ máy), cho heatmap. */
+export interface DayCount {
+  day: string; // YYYY-MM-DD
+  count: number;
+}
+
 export interface Milestone {
   id: number;
   project_id: number;

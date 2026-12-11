@@ -1,18 +1,17 @@
 import { Fragment } from "react";
 import { api } from "../../api";
 import { AgentChip, DiffCount, FileList, KindChip } from "../../components/bits";
-import { useApp, useData, useNewIds } from "../../context";
+import { useData, useNewIds } from "../../context";
 import { dayKey, dayLabel, hhmm } from "../../format";
 import type { ReportScope } from "../../types";
-import type { Selection } from "./shared";
+import type { SelectFn, Selection } from "./shared";
 
 export function EventTable({ scope, sel, setSel, invalid = false }: {
   scope: ReportScope;
   sel: Selection;
-  setSel: (selection: Selection) => void;
+  setSel: SelectFn;
   invalid?: boolean;
 }) {
-  const { go } = useApp();
   const key = JSON.stringify(scope);
   const { data } = useData(async () => {
     if (invalid) return null;
@@ -50,14 +49,14 @@ export function EventTable({ scope, sel, setSel, invalid = false }: {
           const newDay = day !== lastDay;
           lastDay = day;
           const selected = sel?.type === "event" && sel.id === e.id;
-          const select = () => setSel({ type: "event", id: e.id, row: e });
+          const select = (reveal = false) => setSel({ type: "event", id: e.id, row: e }, { reveal });
           return (
             <Fragment key={e.id}>
               {newDay && <tr className="day"><td colSpan={scope.projectId ? 6 : 7}>{dayLabel(e.ts)}</td></tr>}
               <tr data-event-id={e.id} tabIndex={0} aria-selected={selected} className={`${selected ? "on" : ""}${fresh.has(e.id) ? " flash" : ""}`}
-                onClick={select} onKeyDown={(key) => {
-                  if (key.key === "Enter" || key.key === " ") { key.preventDefault(); select(); }
-                }} onDoubleClick={() => !scope.projectId && go({ view: "projects", projectId: e.project_id })}>
+                onClick={() => select()} onDoubleClick={() => select(true)} onKeyDown={(key) => {
+                  if (key.key === "Enter" || key.key === " ") { key.preventDefault(); select(true); }
+                }}>
                 <td className="mono muted event-time">{hhmm(e.ts)}</td>
                 <td style={{ paddingRight: 0 }}><AgentChip agent={e.agent} size={18} /></td>
                 {!scope.projectId && <td className="event-project" title={e.project_name}>{e.project_name}</td>}

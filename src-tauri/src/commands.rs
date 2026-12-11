@@ -117,6 +117,36 @@ pub async fn search_events(state: State<'_, AppState>, scope: crate::reports::Re
     with_db(&state, |c, _, _| crate::reports::search(c, &scope, recent_only.then_some(500)))
 }
 
+/// Mốc thời gian giao diện gửi lên (`Date.toISOString()`), chuẩn hoá về dạng lưu trong DB để so chuỗi.
+fn ts_arg(value: &str, name: &str) -> Result<String> {
+    crate::util::parse_ts(value).map(crate::util::iso).ok_or_else(|| invalid(format!("Mốc thời gian {name} không hợp lệ")))
+}
+
+/// Swimlane "Theo ngày": các phiên có hoạt động trong `[from, to)`.
+#[tauri::command]
+pub async fn list_day_sessions(
+    state: State<'_, AppState>,
+    project_id: Option<i64>,
+    from: String,
+    to: String,
+) -> Result<Vec<DaySession>> {
+    let (from, to) = (ts_arg(&from, "from")?, ts_arg(&to, "to")?);
+    with_db(&state, |c, _, th| queries::day_sessions(c, project_id, &from, &to, th))
+}
+
+/// Heatmap: số thao tác theo ngày (giờ máy) kể từ `from`.
+#[tauri::command]
+pub async fn get_activity_days(state: State<'_, AppState>, project_id: Option<i64>, from: String) -> Result<Vec<DayCount>> {
+    let from = ts_arg(&from, "from")?;
+    with_db(&state, |c, _, _| queries::activity_days(c, project_id, &from))
+}
+
+/// Mở (hoặc đưa lên trước) cửa sổ "Màn hình Live". Lệnh async: tạo cửa sổ trong lệnh đồng bộ bị treo trên Windows.
+#[tauri::command]
+pub async fn open_live_window(app: AppHandle) -> Result<()> {
+    crate::tray::open_live(&app).map_err(|e| invalid(format!("Không mở được Màn hình Live: {e}")))
+}
+
 #[tauri::command]
 pub async fn export_timeline(
     app: AppHandle,
@@ -265,11 +295,13 @@ pub async fn set_store_diff(state: State<'_, AppState>, value: bool) -> Result<(
 }
 
 #[tauri::command]
-pub async fn set_port(state: State<'_, AppState>, port: u16) -> Result<()> {
+pub async fn set_port(app: AppHandle, state: State<'_, AppState>, port: u16) -> Result<()> {
     if port < 1024 {
         return Err(invalid("Cổng phải từ 1024 đến 65535"));
     }
-    state.move_server(port).await
+    let result = state.move_server(port).await;
+    crate::tray::refresh(&app);
+    result
 }
 
 #[tauri::command]
@@ -281,8 +313,9 @@ pub async fn set_idle_minutes(state: State<'_, AppState>, minutes: i64) -> Resul
 }
 
 #[tauri::command]
-pub async fn restart_server(state: State<'_, AppState>) -> Result<()> {
+pub async fn restart_server(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     state.restart_server().await;
+    crate::tray::refresh(&app);
     Ok(())
 }
 

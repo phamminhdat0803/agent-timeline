@@ -282,19 +282,26 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 
 **Cột 2a — khi chọn “Tất cả dự án”:**
 - Dải KPI: Dự án · Thao tác hôm nay · Phiên hôm nay · Đang chạy · File chưa commit (màu cảnh báo khi > 0). Dưới 1360px thì ẩn các ô `.opt`.
-- Tab **Hoạt động**: bảng Giờ | Agent | Dự án | Loại | Nội dung | File | +/−; có dòng phân cách theo ngày (“Hôm nay · 11/12”, “Hôm qua · …”, “Thứ … · …”); dòng mới nháy nền 1,8 giây; nháy đúp thì mở dự án; menu lọc theo loại.
+- Tab **Hoạt động**: bảng Giờ | Agent | Dự án | Loại | Nội dung | File | +/−; có dòng phân cách theo ngày (“Hôm nay · 11/12”, “Hôm qua · …”, “Thứ … · …”); dòng mới nháy nền 1,8 giây; chọn dòng theo quy tắc mở Chi tiết ở §9 (bố cục cửa sổ hẹp), nút “Mở dự án” trong Chi tiết của thao tác đưa tới dự án của nó; menu lọc theo loại.
+- Tab **Theo ngày**: heatmap và swimlane (xem bên dưới), cho mọi dự án; màu thanh theo dự án.
 - Tab **Timeline dự án** (Gantt): 8 cột tuần, bắt đầu từ thứ Hai của 2 tuần trước; thanh đi từ `created_at` đến `deadline` (không có hạn thì đến hôm nay); màu theo trạng thái; nhãn “{mốc hiện tại} · {hạn}”; vạch “hôm nay” màu `#CA5010`.
 - Tab **Agent (n)**: Agent | Dự án | Lần cuối | Trạng thái (Đang hoạt động/Nghỉ).
 
 **Cột 2b — khi chọn một dự án:**
 - Dải KPI: tên + trạng thái + đường dẫn · slug | Tiến độ | Phiên hôm nay | Thao tác hôm nay | Tính năng / sửa lỗi | Chưa commit | Hạn (“trễ Nn”).
-- Tab **Timeline agent**: theo ngày, mỗi phiên là một dòng nhóm có thể mở/đóng (nút mũi tên hoặc nháy đúp): avatar, “Phiên #id”, agent, chấm đang chạy, “— mục tiêu”, `hh:mm→hh:mm · thời lượng`, “n thao tác”, “✓ hash” hoặc “chưa commit” (màu cảnh báo). Các phiên đã kết thúc, trừ phiên mới nhất, mặc định thu gọn. Dòng thao tác: Giờ | Loại | Nội dung (· detail mono) | File (tối đa 3, “+n”) | +/−.
+- Tab **Timeline agent**: theo ngày, mỗi phiên là một dòng nhóm có thể mở/đóng (nút mũi tên hoặc ←/→; nháy đúp dòng phiên chỉ mở Chi tiết): avatar, “Phiên #id”, agent, chấm đang chạy, “— mục tiêu”, `hh:mm→hh:mm · thời lượng`, “n thao tác”, “✓ hash” (7 ký tự đầu, rê chuột thấy mã đầy đủ) hoặc “chưa commit” (màu cảnh báo). Các phiên đã kết thúc, trừ phiên mới nhất, mặc định thu gọn. Dòng thao tác: Giờ | Loại | Nội dung (· detail mono) | File (tối đa 3, “+n”) | +/−.
+- Tab **Theo ngày**: như ở 2a nhưng chỉ của dự án này; màu thanh theo agent.
 - Tab **Mốc dự án (n)**: ô tích | Mốc (gạch ngang khi xong) | Hạn | Hoàn thành lúc | Xoá.
 - Tab **File thay đổi**: file | số lần agent sửa trong 7 ngày (thanh ngang tương đối).
 
+**Tab “Theo ngày”** (`DayView.tsx`, dùng ở cả 2a và 2b):
+- **Heatmap** kiểu GitHub: mỗi ô là một ngày (giờ máy), cột là tuần bắt đầu thứ Hai, hàng T2→CN, tối đa 53 tuần (vừa bề rộng thì bớt tuần cũ). 5 mức màu theo tứ phân vị của các ngày có thao tác, để vài ngày rất bận không làm nhạt cả bảng. Nhãn tháng `Th1…Th12`; rê chuột thấy “Thứ … · dd/mm: n thao tác”; bấm một ô thì swimlane chuyển sang ngày đó. Chân: tổng thao tác trong khoảng đang hiện + chú giải Ít → Nhiều.
+- **Swimlane** của ngày đang chọn: nút ‹ › đổi ngày (không đi quá hôm nay), nút “Hôm nay”, tóm tắt “n agent · n phiên · n thao tác”. Mỗi agent một làn (nhãn: avatar, tên, số phiên, tổng thời gian trong ngày); phiên chồng giờ của cùng agent xếp xuống hàng dưới trong làn. Trục giờ ôm vừa hoạt động trong ngày, tối thiểu 6 giờ, mỗi giờ một vạch (trên 12 giờ thì nhãn cách 2 giờ). Mỗi phiên là một thanh (cắt theo ngày; phiên đang chạy kéo tới hiện tại, viền phải nét đứt + chấm nhấp nháy), trong thanh có vạch màu theo loại cho từng thao tác. Hôm nay có vạch “bây giờ” màu `#CA5010`.
+- Bấm thanh chọn phiên, bấm vạch chọn thao tác, theo đúng quy tắc mở Chi tiết ở §9; ở “Tất cả dự án” phiên chọn từ swimlane mang sẵn dữ liệu nên cột Chi tiết vẫn hiện được phiên (gắn commit, xuất báo cáo phiên).
+
 **Cột 3 — Chi tiết (292px, chỉ hiện khi cửa sổ rộng ≥ 1180px):**
 - Đang chọn thao tác: loại, tiêu đề, detail, Thời gian/Agent/Dự án/Phiên, danh sách file +/−.
-- Đang chọn phiên (hoặc phiên của thao tác đang chọn): mục tiêu, Agent/Model/Nhánh/Thời gian/Thao tác/Commit, tóm tắt, số đếm theo loại, ô **“mã commit” + nút Gắn commit** nếu phiên chưa commit.
+- Đang chọn phiên (hoặc phiên của thao tác đang chọn): mục tiêu, Agent/Model/Nhánh/Thời gian/Thao tác/Commit (7 ký tự, tooltip và nút **Sao chép** cho mã đầy đủ), tóm tắt, số đếm theo loại, ô **“mã commit” + nút Gắn commit** nếu phiên chưa commit.
 - Không chọn gì: Mã MCP, Thư mục, Hạn, Mốc hiện tại, mô tả; danh sách mốc `x/y`; Agent tham gia (số phiên · số giờ).
 
 **Hộp thoại:** Dự án mới (Tên*, Thư mục mã nguồn, Hạn, Mô tả → toast “Đã tạo dự án … · mã MCP: slug”), Thêm mốc (Tên*, Ngày cần xong), Xoá dự án (nút đỏ, “Không thể hoàn tác”).
@@ -310,6 +317,25 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 
 Giao diện (chủ đề màu) · Dữ liệu (Tự gom phiên: số phút; Cơ sở dữ liệu: đường dẫn) · Thông tin (phiên bản, “Dữ liệu chỉ nằm trên máy này.”).
 *Bổ sung:* sửa cổng, sửa `idle_minutes`, mở thư mục dữ liệu, sao lưu DB.
+
+### 5.6 Màn hình Live
+
+Bảng tin thao tác chạy liên tục (`LiveView.tsx`). Trong app, màn này dùng đúng cỡ chữ của các màn khác (đồng hồ và số KPI 16px như dải KPI, dòng 13px như bảng thao tác, avatar 18px). Cửa sổ riêng phóng to để đặt trên màn hình phụ, nhìn từ xa (đồng hồ 30px, số KPI 24px, tiêu đề dòng 16px, avatar 28px). Mở bằng nút **Màn hình Live** trên rail, hoặc ở **cửa sổ riêng** (nút “Cửa sổ riêng” trên màn Live, hay mục “Màn hình Live” ở menu khay). Cửa sổ riêng có nhãn `live`, viền cửa sổ của Windows, chỉ vẽ màn Live (không rail, không thanh trạng thái); trên trình duyệt là trang `#live`.
+- Đầu trang, bố cục như dải KPI: nhãn **LIVE**, đồng hồ `hh:mm` + thứ/ngày, 4 ô số: Đang làm · Im lặng ≥ 3 phút (cam) · Thao tác hôm nay · File chưa commit (cam khi > 0), nút **Toàn màn hình** (F11; Esc để thoát).
+- Cột trái “Agent đang chạy”: mỗi phiên đang chạy một thẻ: avatar, agent, dự án, mục tiêu, thao tác cuối (loại · tiêu đề · “x phút trước”), “Từ hh:mm · thời lượng · n thao tác”. Viền trái xanh + “Đang làm”, hoặc cam + “Im lặng n phút” khi agent im lặng ≥ 3 phút (thường là đang chờ người dùng trả lời).
+- Bên phải “Thao tác mới nhất”: 80 thao tác gần nhất, mới nhất trên cùng; mỗi dòng giờ · avatar · tiêu đề và “agent · dự án · detail” · loại · file · +/−. Dòng mới nháy nền. Tự tải lại theo `timeline:changed`; đồng hồ và trạng thái im lặng tự cập nhật mỗi 5 giây.
+- Vùng hẹp (< 900px): thẻ agent lên trên, bảng tin chỉ còn giờ · avatar · tiêu đề · chấm loại.
+
+### 5.7 Icon khay hệ thống
+
+Icon app ở khay hệ thống, thêm huy hiệu tròn màu ở góc dưới phải kèm số (`tray.rs`, vẽ bằng Rust từ icon app, 32×32):
+- **Xanh** `#13A10E` + số phiên đang làm: có phiên đang chạy, hoạt động trong 3 phút gần đây.
+- **Cam** `#CA5010` + số phiên im lặng: có phiên đang chạy mà agent im lặng ≥ 3 phút (`WAITING_MINUTES`), thường là agent chờ bạn. Cam ưu tiên hơn xanh.
+- **Đỏ** `#C42B1C` + “!”: máy chủ nhận dữ liệu không mở được cổng, thao tác của agent đang bị mất. Ưu tiên cao nhất.
+- Không có phiên nào: icon app bình thường. Số > 9 hiện “9+”.
+- Tooltip (≤ 120 ký tự): “Agent Timeline” + từng dòng trạng thái (lỗi API, n phiên đang chạy, n phiên im lặng).
+- Bấm trái: mở cửa sổ chính. Menu chuột phải: Mở Agent Timeline · Màn hình Live · Thoát.
+- Cập nhật sau mỗi lần dữ liệu đổi (`timeline:changed`), sau khi đổi cổng / khởi động lại máy chủ, và mỗi 30 giây theo nhịp quét phiên (để phiên chuyển sang “im lặng” mà không cần thao tác mới). Chỉ vẽ lại khi trạng thái đổi.
 
 ---
 
@@ -336,6 +362,9 @@ Giữ đúng tên và tham số mà UI của artifact gọi:
 | `set_store_diff` | `value` | — |
 | `is_mica` | — | `bool` (Windows build ≥ 22000) |
 | `search_events` | `scope{query?, projectId?, sessionId?, from?, to?, kinds?, file?}` | `EventRow[]` (FTS5, `from` gồm biên, `to` loại biên) |
+| `list_day_sessions` | `projectId?, from, to` (ISO) | phiên có hoạt động trong `[from, to)`, cũ nhất trước: `Session` + `project_name`, `running`; phiên còn mở coi như kéo tới hiện tại |
+| `get_activity_days` | `projectId?, from` (ISO) | `[{day: "YYYY-MM-DD", count}]` theo giờ máy, chỉ ngày có thao tác |
+| `open_live_window` | — | mở hoặc đưa lên trước cửa sổ “Màn hình Live” |
 | `export_timeline` | `scope{query?, projectId?, sessionId?, from?, to?, kinds?, file?}, format: md\|csv\|json` | đường dẫn đã lưu qua hộp thoại hệ điều hành, hoặc `null` nếu huỷ |
 
 Kiểu dữ liệu dùng chung: Rust struct `#[derive(Serialize)] #[serde(rename_all="snake_case")]` và TS interface trong `src/types.ts` (viết tay; có thể sinh bằng `ts-rs` sau).
@@ -405,7 +434,7 @@ Crate Rust: `tauri 2`, `tauri-plugin-dialog`, `tauri-plugin-opener`, `tauri-plug
 | **P4 — MCP bridge** | `agent-timeline-mcp.mjs` (mcp/hook/check), chép ra APPDATA, màn Kết nối MCP sinh cấu hình | Claude Code thật trên một dự án: hook ghi đủ Edit/Write/Bash; `start_session`/`end_session` hoạt động; Cursor kết nối được |
 | **P5 — Quản lý dự án** | Dự án mới / mốc / trạng thái / xoá / gắn commit / token mới / lưu diff | Mọi nút trên toolbar và dialog có tác dụng thật |
 | **P6 — Trích lục** | FTS5, lọc ngày, xuất MD/CSV/JSON, lịch sử file, gợi ý commit từ git | Xuất báo cáo một dự án trong 1 tuần ra Markdown đọc được |
-| **P7 — Đóng gói** | single-instance, icon, NSIS installer, (tuỳ chọn) chạy cùng Windows + khay hệ thống | Cài trên máy sạch, agent ghi được dữ liệu |
+| **P7 — Đóng gói** | single-instance, icon, NSIS installer, icon khay theo trạng thái (§5.7, đã có), (tuỳ chọn) chạy cùng Windows + đóng cửa sổ thì thu xuống khay | Cài trên máy sạch, agent ghi được dữ liệu |
 
 Thứ tự P0 → P1 cho thấy giao diện sớm; P2–P4 là phần lõi; P5–P7 có thể đảo thứ tự tuỳ ưu tiên.
 
@@ -422,7 +451,8 @@ Chi tiết đã chốt khi làm (P5):
 Chi tiết đã chốt khi làm (bố cục cửa sổ hẹp):
 
 - Toolbar dự án luôn một hàng; phạm vi và ô tìm kiếm ở cùng một nhóm. Khi vùng làm việc ≤ 1280px, các lệnh chuyển sang icon có tooltip và tên truy cập bằng bàn phím.
-- Danh sách dự án tự chuyển khỏi bố cục dock khi cửa sổ < 1120px; Chi tiết chuyển khỏi dock khi cửa sổ < 1360px hoặc không còn đủ 620px cho timeline. Luôn có nút mở lại trên toolbar; chọn thao tác/phiên mở Chi tiết cả khi cửa sổ hẹp, vẫn xem diff/lịch sử file/gắn commit được.
+- Danh sách dự án tự chuyển khỏi bố cục dock khi cửa sổ < 1120px; Chi tiết chuyển khỏi dock khi cửa sổ < 1360px hoặc không còn đủ 620px cho timeline. Luôn có nút mở lại trên toolbar; Chi tiết mở được cả khi cửa sổ hẹp, vẫn xem diff/lịch sử file/gắn commit được.
+- Chọn dòng thao tác/phiên (timeline dự án, tab Hoạt động, kết quả lọc): khi Chi tiết đang hiện, bấm một lần là đổi nội dung ngay. Khi Chi tiết đã ẩn (dock thu gọn hoặc overlay đóng), bấm một lần chỉ chọn và tô sáng dòng, không mở lại cột; nháy đúp hoặc Enter/Space thì chọn và mở Chi tiết. Selection giữ nguyên khi cột ẩn, mở lại bằng toolbar là thấy ngay dòng đang chọn.
 - Hai sidebar kéo đổi độ rộng được: trái 200–420px, phải 260–520px, giới hạn thêm theo chỗ còn lại của timeline. Kéo dưới độ rộng tối thiểu thì snap về 0 ngay khi còn giữ chuột; kéo ngược phải vượt thêm 24px để mở lại, tránh nhấp nháy ở ranh giới. Nút mở lại giữ độ rộng trước khi thu gọn.
 - Tay nắm hỗ trợ ←/→ (16px), Shift+←/→ (48px), Home thu gọn, End mở lại, Enter/Space bật/tắt; Escape huỷ lượt kéo. Pointer cancel, mất capture hoặc cửa sổ mất focus phải dọn trạng thái kéo. Độ rộng và lựa chọn thu gọn lưu trên máy, riêng cho màn dự án và MCP.
 - Chi tiết giữ nguyên selection và diff đang mở khi đổi giữa dock/overlay. Timeline ưu tiên nội dung bằng cách thu gọn nhãn loại và dùng tối đa hai dòng ở vùng hẹp. Gantt dùng ScrollArea hai chiều, cố định cột tên dự án khi cuộn ngang.

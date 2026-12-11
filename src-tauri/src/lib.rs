@@ -18,6 +18,7 @@ mod reports;
 mod seed;
 mod server;
 mod settings;
+mod tray;
 mod util;
 
 use std::sync::{Arc, Mutex};
@@ -47,11 +48,13 @@ pub const CHANGED_EVENT: &str = "timeline:changed";
 
 fn emit_changed(app: &AppHandle, project_id: Option<i64>) {
     let _ = app.emit(CHANGED_EVENT, serde_json::json!({ "project_id": project_id }));
+    tray::refresh(app);
 }
 
-/// Mỗi phút đóng các phiên agent đã im lặng quá lâu, để chấm "đang chạy" tự tắt mà không cần bấm làm mới.
+/// Mỗi 30 giây đóng các phiên agent đã im lặng quá lâu, để chấm "đang chạy" tự tắt mà không cần bấm làm mới,
+/// và cập nhật icon khay (phiên chuyển sang "im lặng" mà không có thao tác mới nào báo).
 async fn sweep_loop(app: AppHandle) {
-    let mut tick = tokio::time::interval(Duration::from_secs(60));
+    let mut tick = tokio::time::interval(Duration::from_secs(30));
     loop {
         tick.tick().await;
         let state = app.state::<AppState>();
@@ -63,6 +66,8 @@ async fn sweep_loop(app: AppHandle) {
         };
         if closed > 0 {
             emit_changed(&app, None);
+        } else {
+            tray::refresh(&app);
         }
     }
 }
@@ -112,6 +117,7 @@ pub fn run() {
                 server: Mutex::new(ServerStatus::default()),
                 server_handle: tokio::sync::Mutex::new(None),
             });
+            tray::setup(app.handle())?;
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -148,6 +154,9 @@ pub fn run() {
             commands::set_idle_minutes,
             commands::restart_server,
             commands::is_mica,
+            commands::list_day_sessions,
+            commands::get_activity_days,
+            commands::open_live_window,
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được Agent Timeline");

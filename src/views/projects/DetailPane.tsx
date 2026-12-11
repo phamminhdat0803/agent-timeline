@@ -2,15 +2,15 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Fragment, useMemo, useState } from "react";
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Tooltip } from "@fluentui/react-components";
-import { DismissRegular } from "@fluentui/react-icons";
-import { api } from "../../api";
+import { CopyRegular, DismissRegular, OpenRegular } from "@fluentui/react-icons";
+import { api, copyText } from "../../api";
 import { useApp, useData } from "../../context";
-import { dateLabel, ddmm, hhmm } from "../../format";
+import { dateLabel, ddmm, hhmm, shortHash } from "../../format";
 import type { Kind, ProjectDetail } from "../../types";
 import { AgentChip, KindChip } from "../../components/bits";
 import { EventTable } from "./EventTable";
 import { ExportMenu } from "./ReportControls";
-import type { Selection } from "./shared";
+import type { SelectFn, Selection } from "./shared";
 
 /** Diff dạng dòng: "+" xanh, "-" đỏ. */
 function DiffBox({ text }: { text: string }) {
@@ -36,11 +36,11 @@ export function DetailPane({
 }: {
   d: ProjectDetail | null;
   sel: Selection;
-  setSel: (s: Selection) => void;
+  setSel: SelectFn;
   projectId: number | null;
   onClose: () => void;
 }) {
-  const { act } = useApp();
+  const { act, go, notify } = useApp();
   const allEvents = useData(() => (projectId === null ? api.events(500) : Promise.resolve([])), [projectId]);
   const [hash, setHash] = useState("");
   const [openDiff, setOpenDiff] = useState<string | null>(null);
@@ -63,7 +63,7 @@ export function DetailPane({
 
   const session =
     sel?.type === "session"
-      ? sessions.find((s) => s.id === sel.id)
+      ? (sessions.find((s) => s.id === sel.id) ?? sel.row)
       : event
         ? sessions.find((s) => s.id === event.session_id)
         : undefined;
@@ -100,6 +100,13 @@ export function DetailPane({
               <span className="k">Phiên</span>
               <span>#{event.session_id}</span>
             </div>
+            {/* Thay cho nháy đúp ở "Tất cả dự án" (nay nháy đúp chỉ mở Chi tiết). */}
+            {event.project_id !== projectId && (
+              <Button size="small" appearance="subtle" icon={<OpenRegular />} style={{ alignSelf: "flex-start" }}
+                onClick={() => go({ view: "projects", projectId: event.project_id })}>
+                Mở dự án
+              </Button>
+            )}
           </div>
         )}
         {event && event.files.length > 0 && (
@@ -168,7 +175,26 @@ export function DetailPane({
                 {session.event_count} · {session.file_count} file
               </span>
               <span className="k">Commit</span>
-              <span className={session.commit_hash ? "mono add" : "muted"}>{session.commit_hash ?? "chưa có"}</span>
+              {session.commit_hash ? (
+                <span className="row" style={{ gap: 6, minWidth: 0 }}>
+                  <span className="mono add seltext" title={session.commit_hash}>{shortHash(session.commit_hash)}</span>
+                  <Button
+                    size="small"
+                    appearance="transparent"
+                    icon={<CopyRegular />}
+                    title={`Sao chép mã đầy đủ ${session.commit_hash}`}
+                    style={{ minWidth: 0, height: 18, padding: "0 2px", fontSize: 12 }}
+                    onClick={async () => {
+                      const h = session.commit_hash ?? "";
+                      notify((await copyText(h)) ? `Đã sao chép mã commit ${shortHash(h)}` : "Không sao chép được", "info");
+                    }}
+                  >
+                    Sao chép
+                  </Button>
+                </span>
+              ) : (
+                <span className="muted">chưa có</span>
+              )}
             </div>
             {session.summary && (
               <div className="seltext">
@@ -197,7 +223,7 @@ export function DetailPane({
                   disabled={!hash.trim()}
                   onClick={async () => {
                     const h = hash.trim();
-                    if (await act(() => api.markCommitted(session.id, h), `Đã gắn commit ${h} cho phiên #${session.id}`)) {
+                    if (await act(() => api.markCommitted(session.id, h), `Đã gắn commit ${shortHash(h)} cho phiên #${session.id}`)) {
                       setHash("");
                     }
                   }}
@@ -207,8 +233,9 @@ export function DetailPane({
               </div>
             )}
             {!session.commit_hash && session.suggested_commit && (
-              <Button appearance="subtle" size="small" onClick={() => setHash(session.suggested_commit ?? "")}>
-                Dùng gợi ý {session.suggested_commit}
+              <Button appearance="subtle" size="small" title={session.suggested_commit}
+                onClick={() => setHash(session.suggested_commit ?? "")}>
+                Dùng gợi ý {shortHash(session.suggested_commit)}
               </Button>
             )}
             <ExportMenu scope={{ sessionId: session.id, projectId: session.project_id }} disabled={false} />
@@ -272,7 +299,7 @@ export function DetailPane({
         )}
 
         {!event && !session && !d && (
-          <div className="empty">Chọn một dòng để xem chi tiết. Nháy đúp một thao tác để mở dự án của nó.</div>
+          <div className="empty">Chọn một thao tác để xem chi tiết; nút “Mở dự án” ở đây đưa tới dự án của thao tác đó.</div>
         )}
       </ScrollArea>
       <Dialog open={!!history} onOpenChange={(_, d) => { if (!d.open) setHistory(null); }}>
@@ -283,7 +310,7 @@ export function DetailPane({
               {history && <>
                 <p className="mono seltext" style={{ overflowWrap: "anywhere" }}>{history.file}</p>
                 <ScrollArea style={{ height: "min(55vh, 440px)" }}>
-                  <EventTable scope={history} sel={sel} setSel={(value) => { setSel(value); setHistory(null); }} />
+                  <EventTable scope={history} sel={sel} setSel={(value, options) => { setSel(value, options); setHistory(null); }} />
                 </ScrollArea>
               </>}
             </DialogContent>

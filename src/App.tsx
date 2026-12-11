@@ -17,6 +17,7 @@ import { Rail, StatusBar, TitleBar } from "./components/Chrome";
 import { ProjectsView } from "./views/projects/ProjectsView";
 import { McpView } from "./views/McpView";
 import { SettingsView } from "./views/SettingsView";
+import { LiveView } from "./views/LiveView";
 
 const FONT = `"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif`;
 const tune = (t: Theme): Theme => ({ ...t, fontFamilyBase: FONT, fontSizeBase300: "13px", fontSizeBase200: "12px" });
@@ -31,7 +32,8 @@ const savedTheme = (): ThemeMode => {
   }
 };
 
-export default function App() {
+/** `live`: cửa sổ "Màn hình Live" riêng, chỉ vẽ màn Live (không rail, không thanh tiêu đề tự vẽ). */
+export default function App({ live = false }: { live?: boolean }) {
   const [themeMode, setThemeModeState] = useState<ThemeMode>(savedTheme);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [route, go] = useState<Route>({ view: "projects", projectId: null });
@@ -65,6 +67,10 @@ export default function App() {
   useEffect(() => {
     api.isMica().then(setMica, () => setMica(false));
   }, []);
+
+  useEffect(() => {
+    if (live) document.title = "Agent Timeline — Live";
+  }, [live]);
 
   useEffect(() => onChanged(() => setRev((r) => r + 1)), []);
 
@@ -157,20 +163,33 @@ export default function App() {
   const projectName =
     route.view === "projects" && route.projectId ? projects.find((p) => p.id === route.projectId)?.name : null;
   const where =
-    route.view === "mcp" ? "Kết nối MCP" : route.view === "settings" ? "Cài đặt" : (projectName ?? "Tất cả dự án");
+    route.view === "mcp"
+      ? "Kết nối MCP"
+      : route.view === "settings"
+        ? "Cài đặt"
+        : route.view === "live"
+          ? "Màn hình Live"
+          : (projectName ?? "Tất cả dự án");
 
   return (
     <FluentProvider theme={dark ? DARK : LIGHT} style={{ height: "100%", background: "transparent" }}>
       <AppContext.Provider value={ctx}>
-        <div className={"app" + (dark ? " dark" : "") + (mica ? " mica" : isTauri ? "" : " fake-mica")}>
-          <TitleBar title={`Agent Timeline — ${where}`} />
-          <div className="main">
-            <Rail />
-            {route.view === "projects" && <ProjectsView projectId={route.projectId} />}
-            {route.view === "mcp" && <McpView />}
-            {route.view === "settings" && <SettingsView />}
-          </div>
-          <StatusBar stats={stats} settings={settings} />
+        <div className={"app" + (dark ? " dark" : "") + (live ? " live-window" : mica ? " mica" : isTauri ? "" : " fake-mica")}>
+          {live ? (
+            <LiveView standalone />
+          ) : (
+            <>
+              <TitleBar title={`Agent Timeline — ${where}`} />
+              <div className="main">
+                <Rail />
+                {route.view === "projects" && <ProjectsView projectId={route.projectId} />}
+                {route.view === "live" && <LiveView />}
+                {route.view === "mcp" && <McpView />}
+                {route.view === "settings" && <SettingsView />}
+              </div>
+              <StatusBar stats={stats} settings={settings} />
+            </>
+          )}
         </div>
         <Toaster toasterId={toasterId} position="bottom-end" />
       </AppContext.Provider>

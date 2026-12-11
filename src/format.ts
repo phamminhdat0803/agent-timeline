@@ -84,9 +84,23 @@ export function deadlineInfo(date: string | null): DeadlineInfo | null {
   return { days, label: ddmm(date + "T00:00:00"), soon: days >= 0 && days <= 5, late: days < 0 };
 }
 
+/** Ngày theo giờ máy dạng YYYY-MM-DD (khớp `date(ts, 'localtime')` của SQLite). */
+export function localDay(t: string | Date): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 /** Ngày dạng YYYY-MM-DD → dd/mm. */
 export function dateLabel(date: string): string {
   return ddmm(date + "T00:00:00");
+}
+
+/**
+ * Mã commit rút gọn 7 ký tự để hiển thị. Chỉ dùng ở giao diện: DB và bản xuất
+ * giữ nguyên giá trị agent gửi lên, để `git show` vẫn tra đúng.
+ */
+export function shortHash(hash: string): string {
+  return hash.trim().slice(0, 7);
 }
 
 export function fileName(path: string): string {

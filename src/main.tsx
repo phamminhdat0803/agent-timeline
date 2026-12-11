@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { isLiveWindow } from "./api";
 import "./shadcn.css";
 import "./styles.css";
 
@@ -11,8 +12,11 @@ if ("__TAURI_INTERNALS__" in window) {
   });
 }
 
+// Cửa sổ "Màn hình Live" dùng chung trang này, chỉ khác nhãn cửa sổ (Tauri) hoặc `#live` (trình duyệt).
+const live = await isLiveWindow();
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <App live={live} />
   </StrictMode>,
 );
