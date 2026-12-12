@@ -359,18 +359,13 @@ table.grid { display: table; width: 100%; border-collapse: separate; border-spac
   --lv-tone: #13a10e;
   display: flex; flex-direction: column; gap: 8px; padding: 12px; font-size: var(--lv-text);
   border: 1px solid var(--line); border-radius: 8px; background: var(--pane-solid);
-  box-shadow: 0 1px 2px #0000000a, 0 2px 6px #00000008;
-  transition: box-shadow .15s ease, border-color .15s ease;
 }
-.live-card:hover { box-shadow: 0 2px 4px #0000000f, 0 6px 16px #0000000d; }
-.dark .live-card { box-shadow: 0 1px 2px #00000040; }
 .live-card.waiting { --lv-tone: #ca5010; }
-.display .live-card { gap: 10px; padding: 16px; border-radius: 10px; }
+.display .live-card { gap: 10px; padding: 16px; }
 .live-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .live-avatar { position: relative; flex: none; display: inline-flex; }
-.live-avatar .agentchip { border-radius: 50%; }
 .live-presence {
-  position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
+  position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%;
   background: var(--lv-tone); box-shadow: 0 0 0 2px var(--pane-solid);
 }
 .display .live-presence { width: 12px; height: 12px; }
