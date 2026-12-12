@@ -11,7 +11,7 @@
 
 | # | Mục tiêu | Đo bằng |
 |---|---|---|
-| G1 | Mọi thao tác có ý nghĩa của agent (sửa file, chạy lệnh, test, commit) được ghi lại **tự động**, kể cả khi agent không hợp tác | Hook PostToolUse của Claude Code ghi 100% Edit/Write/MultiEdit/Bash |
+| G1 | Mọi thao tác có ý nghĩa của agent (sửa file, chạy lệnh, test, commit) được ghi lại **tự động**, kể cả khi agent không hợp tác | Hook PreToolUse/PostToolUse của Claude Code ghi 100% Edit/Write/MultiEdit/Bash, kèm diff thật cả khi file bị sửa qua lệnh shell |
 | G2 | Xem theo trình tự: dự án → phiên → thao tác, theo ngày | Tab "Timeline agent" |
 | G3 | Biết ngay trạng thái: agent nào đang chạy, file nào chưa commit, dự án nào trễ hạn | Thanh KPI + thanh trạng thái |
 | G4 | Trích lục lại: tìm, lọc, xuất báo cáo theo dự án / phiên / khoảng ngày | Tìm kiếm toàn văn + xuất MD/CSV/JSON |
@@ -214,10 +214,15 @@ Một file Node ≥ 18, tự viết JSON-RPC MCP qua stdio (không dùng SDK, đ
 
 **Chế độ** (tham số đầu):
 - *(không có)* → MCP server stdio.
-- `hook` → đọc JSON PostToolUse của Claude Code từ stdin, chuyển thành thao tác:
-  - `Edit` / `MultiEdit` → kind `edit`, title “Sửa {file}”, số dòng +/− tính từ `old_string`/`new_string`.
-  - `Write` → kind `edit`, title “Ghi {file}”, added = số dòng nội dung.
+- `hook` → đọc JSON hook của Claude Code từ stdin, chuyển thành thao tác:
+  - `Edit` / `MultiEdit` → kind `edit`, title “Sửa {file}”.
+  - `Write` → kind `edit`, title “Ghi {file}”.
   - `Bash` → kind `command` (hoặc `test` nếu lệnh khớp `test|vitest|jest|pytest|cargo test`), title = mô tả hoặc 80 ký tự đầu của lệnh, detail = lệnh.
+  - **Diff thật** (`agent-timeline-claude-diff.mjs`): `PreToolUse` chụp trước, `PostToolUse` so lại rồi chạy `git diff --no-index` (có `@@`, số dòng đúng chỗ để mở VS Code), bản chụp lưu ở `%TEMP%\agent-timeline-claude`, ghép theo `session_id` + `tool_use_id`, dọn sau 1 giờ.
+    - Edit / MultiEdit / Write / NotebookEdit: chụp đúng file đích; Write đè file có cả dòng bớt.
+    - Bash: lệnh có thể sửa bất kỳ file nào, nên dựa vào Git ở thư mục lệnh chạy (`cd <dir> && …` đầu lệnh thắng `cwd`, hiểu cả `/d/...` của Git Bash). Trước lệnh: chụp các file đang khác HEAD (`git status -uall`). Sau lệnh: file nào đổi so với bản chụp, hoặc so với HEAD nếu trước đó còn sạch (tối đa 60 file), thì gắn vào thao tác. Phần đang sửa dở từ trước không bị tính cho lệnh. Không quét cả thư mục (khoảng 1,7 giây/lệnh, so với 0,17 giây của `git status`); ngoài Git thì không có file.
+    - Bỏ qua thư mục `node_modules`, `target`, `dist`… và file riêng tư (`.env`, khoá…), file > 512 KB hoặc nhị phân.
+    - Không có bản chụp (hook cũ chỉ cài `PostToolUse`) → như cũ: số dòng tính từ `old_string`/`new_string`, Write chỉ đếm dòng thêm.
   - `external_id` = `session_id` của hook, `cwd` = `cwd` của hook.
   - Luôn thoát 0 và không in gì ra stdout, để **không bao giờ làm hỏng agent**; lỗi chỉ ghi vào `%APPDATA%\agent-timeline\hook.log`.
 - `check` → gọi `/api/health`, in “OK” hoặc lỗi kèm gợi ý.
@@ -264,7 +269,7 @@ Mục **Cài vào agent** trong màn Kết nối MCP ghi cấu hình MCP vào fi
 
 | Công cụ | File | Mục ghi |
 |---|---|---|
-| Claude Code | `~/.claude.json` + `~/.claude/settings.json` | `mcpServers.agent-timeline` (`type: "stdio"`) + hook `UserPromptSubmit` / `PostToolUse` (matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash`) / `SessionEnd` |
+| Claude Code | `~/.claude.json` + `~/.claude/settings.json` | `mcpServers.agent-timeline` (`type: "stdio"`) + hook `UserPromptSubmit` / `PreToolUse` + `PostToolUse` (matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash`) / `SessionEnd` |
 | Codex | `~/.codex/config.toml` | `[mcp_servers.agent-timeline]` (sửa bằng `toml_edit`, giữ nguyên định dạng và chú thích) |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers` |
 | VS Code (Copilot) | `%APPDATA%\Code\User\mcp.json` | `servers` (`type: "stdio"`) |
@@ -279,6 +284,7 @@ Mục **Cài vào agent** trong màn Kết nối MCP ghi cấu hình MCP vào fi
 - **Cài / Cập nhật** mở hộp xem trước (file sẽ đổi, đoạn sẽ ghi, ghi chú) rồi mới ghi. **Gỡ** chỉ xoá mục `agent-timeline` (và hook của Agent Timeline).
 - An toàn: chỉ đụng mục của mình, giữ thứ tự khoá và mọi cấu hình khác (`serde_json` + `preserve_order`); cập nhật giữ biến môi trường người dùng tự thêm và lệnh node họ đã chọn; sao lưu `<file>.agent-timeline.bak` rồi ghi qua file tạm + đổi tên; Claude Code đọc cả hai file trước, một file lỗi thì không ghi file nào. File JSON có chú thích / dấu phẩy thừa (JSONC) hoặc TOML lỗi → trạng thái lỗi, không ghi đè, gợi ý Sao chép cấu hình. `opencode.jsonc` → không hỗ trợ ghi.
 - Hook của Claude Code là của Agent Timeline khi lệnh chứa `agent-timeline-mcp.mjs` và kết thúc bằng ` hook`; cài lại không nhân đôi. Dự án có hook Agent Timeline riêng trong `.claude/settings.json` / `settings.local.json` → cảnh báo “ghi hai lần”.
+- Bản cài cũ của Claude Code thiếu hook `PreToolUse` → *Cần cập nhật* (vẫn ghi thao tác, nhưng không có diff cho file sửa qua Bash).
 - Chỉ Claude Code có hook (tự ghi mọi thao tác); các công cụ khác chỉ có MCP, agent phải tự gọi tool → nhắc thêm Hướng dẫn cho agent vào AGENTS.md.
 - Hook diff của Codex (`~/.codex/hooks.json`, chế độ `codex-hook`) vẫn cài theo từng dự án như trước, mục này không đụng tới.
 - **Lần cuối thấy:** mỗi dòng ghép với `list_agents` theo tên agent (`Integration.agent` = `ATL_AGENT`, không phân biệt hoa thường) và ghi “Lần cuối thấy: x trước” / “đang hoạt động”; đã cài mà chưa có thao tác nào thì “Chưa nhận được thao tác nào”. Công cụ có hook (Claude Code) đã cài mà im lặng ≥ 3 ngày → cảnh báo màu cam, gợi ý chạy `node <script> check` và xem `hook.log`.
@@ -355,7 +361,7 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 - Toolbar: Sao chép cấu hình · Sao chép token · Tạo token mới (toast nhắc cập nhật lại agent) · Làm mới.
 - Nhóm **Máy chủ nhận sự kiện**: Địa chỉ `http://127.0.0.1:{port}/api` + trạng thái; Token (che `abcd••••wxyz`, nút hiện/ẩn); Script MCP (đường dẫn + nút sao chép); công tắc **Lưu nội dung diff**.
 - Nhóm **Cài vào agent** (§4.6): mỗi công cụ một dòng (tên + đường dẫn file cấu hình · trạng thái · nút Cài / Cập nhật / Gỡ / Đọc lại), hộp xem trước trước khi ghi.
-- Nhóm **Cấu hình thủ công** (trước là “Cấu hình cho agent”): combobox chọn dự án để điền `ATL_PROJECT`; 4 tab: *Claude Code* (lệnh `check`, `claude mcp add …`, khối `hooks.PostToolUse` cho `.claude/settings.json`), *Cursor* (`.cursor/mcp.json`), *DeepSeek / agent khác* (mcpServers chuẩn), *Hướng dẫn cho agent* (đoạn dán vào AGENTS.md / CLAUDE.md / .cursorrules). Khối code nền tối, chọn được chữ.
+- Nhóm **Cấu hình thủ công** (trước là “Cấu hình cho agent”): combobox chọn dự án để điền `ATL_PROJECT`; 4 tab: *Claude Code* (lệnh `check`, `claude mcp add …`, khối `hooks` (`PreToolUse` + `PostToolUse`) cho `.claude/settings.json`), *Cursor* (`.cursor/mcp.json`), *DeepSeek / agent khác* (mcpServers chuẩn), *Hướng dẫn cho agent* (đoạn dán vào AGENTS.md / CLAUDE.md / .cursorrules). Khối code nền tối, chọn được chữ.
 - Cột phải 360px: **Agent đã kết nối** (avatar, tên, dự án · lần cuối, chấm trạng thái) và bảng **Tool MCP**.
 
 ### 5.5 Màn “Cài đặt”

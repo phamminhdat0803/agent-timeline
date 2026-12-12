@@ -69,6 +69,7 @@ node "${s.mcp_script_path}" check
 {
   "hooks": {
     "UserPromptSubmit": [ { "hooks": [ ${hookCmd} ] } ],
+    "PreToolUse": [ { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [ ${hookCmd} ] } ],
     "PostToolUse": [ { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash", "hooks": [ ${hookCmd} ] } ],
     "SessionEnd": [ { "hooks": [ ${hookCmd} ] } ]
   },

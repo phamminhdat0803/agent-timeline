@@ -2,11 +2,11 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { createMcp, eventFromTool, isUnsafeCwd, lineDelta, TOOLS } from "./agent-timeline-mcp.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./agent-timeline-mcp.mjs", import.meta.url));
@@ -252,6 +252,88 @@ test("Codex Bash ghi file bị xoá, bỏ qua file riêng tư và lệnh chỉ �
   assert.equal(last().body.files.length, 1);
   assert.deepEqual([file.path, file.added, file.removed], ["delete.txt", 0, 2]);
   assert.match(file.diff, /-một\n-hai/);
+});
+
+function gitInit(root) {
+  const run = (...args) => spawnSync("git", args, { cwd: root, windowsHide: true });
+  run("init", "-q");
+  run("config", "user.email", "t@example.com");
+  run("config", "user.name", "t");
+  run("config", "core.autocrlf", "false");
+  run("add", "-A");
+  run("commit", "-qm", "init");
+}
+
+async function claudeTool(tool_use_id, tool_name, tool_input, cwd) {
+  const base = { session_id: "cc-diff", tool_use_id, tool_name, tool_input, cwd };
+  await runScript(["hook"], JSON.stringify({ ...base, hook_event_name: "PreToolUse" }), { ATL_AGENT: "Claude Code" });
+  return async () => {
+    const before = seen.length;
+    const r = await runScript(["hook"], JSON.stringify({ ...base, hook_event_name: "PostToolUse" }), { ATL_AGENT: "Claude Code" });
+    assert.deepEqual([r.code, r.out], [0, ""]);
+    assert.equal(seen.length, before + 1);
+    return last().body;
+  };
+}
+
+test("hook Claude Code: Bash sửa file → diff thật, so với HEAD hoặc bản đang sửa dở", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "atl-cc-bash-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "sạch.ts"), "một\nhai\nba\n");
+  writeFileSync(join(root, "dở.ts"), "x\n");
+  writeFileSync(join(root, "yên.ts"), "giữ\n");
+  gitInit(root);
+  writeFileSync(join(root, "dở.ts"), "x\ny\n"); // đang sửa dở trước lệnh
+  writeFileSync(join(root, "yên.ts"), "giữ\nđổi trước\n"); // dở nhưng lệnh không đụng
+  mkdirSync(join(root, "node_modules"));
+  const sub = join(root, "src");
+  mkdirSync(sub);
+
+  // Lệnh chạy từ thư mục cha qua `cd`: vẫn tìm ra repo.
+  const post = await claudeTool("bash-1", "Bash", { command: `cd "${root}" && python sửa.py`, description: "Sửa bằng script" }, tmpdir());
+  writeFileSync(join(root, "sạch.ts"), "một\nHAI\nba\n");
+  writeFileSync(join(root, "dở.ts"), "x\ny\nz\n");
+  writeFileSync(join(sub, "mới.ts"), "a\nb\n");
+  writeFileSync(join(root, "node_modules", "rác.js"), "x\n");
+  const ev = await post();
+  assert.equal(ev.kind, "command");
+  const files = Object.fromEntries(ev.files.map((f) => [f.path.split(/[\\/]/).slice(-1)[0], f]));
+  assert.deepEqual(Object.keys(files).sort(), ["dở.ts", "mới.ts", "sạch.ts"]);
+  assert.deepEqual([files["sạch.ts"].added, files["sạch.ts"].removed], [1, 1]);
+  assert.match(files["sạch.ts"].diff, /^@@ -1,3 \+1,3 @@/);
+  assert.match(files["sạch.ts"].diff, /-hai\n\+HAI/);
+  assert.deepEqual([files["dở.ts"].added, files["dở.ts"].removed], [1, 0]); // chỉ phần lệnh thêm, không tính phần dở trước đó
+  assert.deepEqual([files["mới.ts"].added, files["mới.ts"].removed], [2, 0]);
+  assert.ok(isAbsolute(files["mới.ts"].path));
+
+  // Lệnh chỉ đọc: không gắn file nào.
+  const readonly = await claudeTool("bash-2", "Bash", { command: "git status" }, root);
+  assert.deepEqual((await readonly()).files, []);
+});
+
+test("hook Claude Code: Edit có số dòng thật, Write đè file có diff", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "atl-cc-edit-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, "a.ts");
+  writeFileSync(file, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n");
+  const edit = await claudeTool("edit-1", "Edit", { file_path: file, old_string: "8", new_string: "tám" }, root);
+  writeFileSync(file, "1\n2\n3\n4\n5\n6\n7\ntám\n9\n10\n");
+  const e = await edit();
+  assert.equal(e.files.length, 1);
+  assert.match(e.files[0].diff, /^@@ -5,6 \+5,6 @@/); // dòng thật, để mở VS Code đúng chỗ
+  assert.deepEqual([e.files[0].added, e.files[0].removed], [1, 1]);
+
+  const write = await claudeTool("write-1", "Write", { file_path: file, content: "mới\n" }, root);
+  writeFileSync(file, "mới\n");
+  const w = await write();
+  assert.deepEqual([w.files[0].added, w.files[0].removed], [1, 10]);
+  assert.match(w.files[0].diff, /\+mới/);
+
+  // Không có bản chụp (hook cũ chỉ có PostToolUse): giữ cách cũ.
+  const r = await runScript(["hook"], JSON.stringify({ session_id: "cc-diff", tool_use_id: "no-pre", cwd: root, hook_event_name: "PostToolUse",
+    tool_name: "Edit", tool_input: { file_path: file, old_string: "mới", new_string: "cũ" } }), { ATL_AGENT: "Claude Code" });
+  assert.equal(r.code, 0);
+  assert.deepEqual([last().body.files[0].added, last().body.files[0].removed], [1, 1]);
 });
 
 test("hook: PostToolUse ghi thao tác, im lặng, thoát 0", async () => {

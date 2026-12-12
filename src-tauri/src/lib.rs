@@ -37,6 +37,8 @@ pub const BRIDGE_FILE: &str = "bridge.json";
 const MCP_SCRIPT: &str = include_str!("../../mcp/agent-timeline-mcp.mjs");
 const CODEX_DIFF_FILE: &str = "agent-timeline-codex-diff.mjs";
 const CODEX_DIFF_SCRIPT: &str = include_str!("../../mcp/agent-timeline-codex-diff.mjs");
+const CLAUDE_DIFF_FILE: &str = "agent-timeline-claude-diff.mjs";
+const CLAUDE_DIFF_SCRIPT: &str = include_str!("../../mcp/agent-timeline-claude-diff.mjs");
 
 /// Chép script bridge nếu chưa có hoặc khác bản trong app (sau khi cập nhật app).
 fn install_bridge_script(path: &std::path::Path, contents: &str) {
@@ -124,6 +126,7 @@ pub fn run() {
             let mcp_script_path = dir.join(MCP_SCRIPT_FILE);
             install_bridge_script(&mcp_script_path, MCP_SCRIPT);
             install_bridge_script(&dir.join(CODEX_DIFF_FILE), CODEX_DIFF_SCRIPT);
+            install_bridge_script(&dir.join(CLAUDE_DIFF_FILE), CLAUDE_DIFF_SCRIPT);
 
             let db = Arc::new(db::Db::new(conn));
             let handle = app.handle().clone();

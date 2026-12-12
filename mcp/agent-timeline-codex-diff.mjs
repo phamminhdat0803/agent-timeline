@@ -7,26 +7,26 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 const OMIT_DIRS = new Set([".git", ".codex", "node_modules", "target", "dist", "build", "coverage", ".venv", ".next", "__pycache__"]);
 const PRIVATE_FILE = /^(?:\.env(?:\.|$)|\.npmrc$|\.pypirc$|(?:credentials|secrets)\.(?:json|toml|ya?ml)$|id_(?:rsa|ed25519|ecdsa)(?:$|\.))|\.(?:pem|key|p12|pfx|kdbx|db|sqlite3?)(?:$|[-.])/i;
 const FILE_BYTES = 512 * 1024;
-const SNAPSHOT_BYTES = 24 * 1024 * 1024;
-const FILE_LIMIT = 2500;
+export const SNAPSHOT_BYTES = 24 * 1024 * 1024;
+export const FILE_LIMIT = 2500;
 const DIFF_BYTES = 64 * 1024;
-const REQUEST_BYTES = 3 * 1024 * 1024;
+export const REQUEST_BYTES = 3 * 1024 * 1024;
 const MAX_AGE_MS = 60 * 60 * 1000;
-const hash = (input) => createHash("sha256").update(input).digest("hex");
+export const hash = (input) => createHash("sha256").update(input).digest("hex");
 const string = (value) => (typeof value === "string" && value.trim()) || "";
 
-function within(root, path) {
+export function within(root, path) {
   const incoming = relative(root, path);
   return incoming !== ".." && !incoming.startsWith(`..${sep}`) && !isAbsolute(incoming);
 }
 
-function acceptable(root, file) {
+export function acceptable(root, file) {
   if (!within(root, file)) return false;
   const parts = relative(root, file).split(sep);
   return !parts.some((part) => OMIT_DIRS.has(part.toLowerCase())) && !PRIVATE_FILE.test(parts.at(-1));
 }
 
-function readText(root, file) {
+export function readText(root, file) {
   try {
     const info = lstatSync(file);
     if (!info.isFile() || info.size > FILE_BYTES || !within(root, realpathSync(file))) return null;
@@ -91,11 +91,11 @@ function snapshot(root, paths) {
   return files;
 }
 
-function remove(path) {
+export function remove(path) {
   try { unlinkSync(path); } catch { /* đã dọn */ }
 }
 
-function prune(dir, now) {
+export function prune(dir, now) {
   for (const entry of readdirSync(dir)) {
     if (!/^[\da-f]{64}\.json(?:\.\d+)?$/.test(entry)) continue;
     const path = join(dir, entry);
@@ -105,7 +105,7 @@ function prune(dir, now) {
   }
 }
 
-function diffFile(work, path, previous, current) {
+export function diffFile(work, path, previous, current) {
   const before = join(work, "before.txt");
   const after = join(work, "after.txt");
   writeFileSync(before, previous ?? "", { mode: 0o600 });

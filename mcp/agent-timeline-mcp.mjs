@@ -205,9 +205,25 @@ async function runHook() {
     external_id: input.session_id,
   };
   switch (input.hook_event_name) {
+    case "PreToolUse": {
+      // Chụp nội dung trước khi tool chạy, để PostToolUse có diff thật (kể cả file sửa qua Bash).
+      const { claudePreTool } = await import("./agent-timeline-claude-diff.mjs");
+      claudePreTool(input);
+      break;
+    }
     case "PostToolUse": {
       const ev = eventFromTool(input.tool_name, input.tool_input);
-      if (ev) await api("POST", "/events", { ...base, ...ev, source: "hook" }, { timeout: 3000 });
+      if (!ev) break;
+      try {
+        const { claudePostTool } = await import("./agent-timeline-claude-diff.mjs");
+        const files = claudePostTool(input);
+        // Bash: chỉ tin bản chụp (danh sách rỗng = lệnh không sửa gì). Edit/Write: bản chụp không thấy
+        // thay đổi (file riêng tư, không đọc được) thì giữ diff dựng từ tham số tool.
+        if (files && (files.length || input.tool_name === "Bash")) ev.files = files;
+      } catch (e) {
+        logToFile(`hook diff: ${e?.message ?? e}`);
+      }
+      await api("POST", "/events", { ...base, ...ev, source: "hook" }, { timeout: 3000 });
       break;
     }
     case "UserPromptSubmit": {

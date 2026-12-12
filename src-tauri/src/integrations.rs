@@ -17,7 +17,8 @@ pub const SERVER: &str = "agent-timeline";
 const SCRIPT_FILE: &str = "agent-timeline-mcp.mjs";
 const BACKUP_SUFFIX: &str = ".agent-timeline.bak";
 const CLAUDE_MATCHER: &str = "Edit|Write|MultiEdit|NotebookEdit|Bash";
-const CLAUDE_EVENTS: [&str; 3] = ["UserPromptSubmit", "PostToolUse", "SessionEnd"];
+/// PreToolUse chụp nội dung file trước khi tool chạy để PostToolUse có diff thật, kể cả file sửa qua Bash.
+const CLAUDE_EVENTS: [&str; 4] = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "SessionEnd"];
 
 /// Môi trường máy: thư mục người dùng, đường dẫn script, lệnh node.
 #[derive(Debug, Clone)]
@@ -429,7 +430,7 @@ fn rewrite_hooks(env: &Env, settings: &mut Value, add: bool) -> Result<()> {
         });
         if add {
             let hook = json!({ "type": "command", "command": hook_command(env), "timeout": 10 });
-            groups.push(if event == "PostToolUse" {
+            groups.push(if event == "PreToolUse" || event == "PostToolUse" {
                 json!({ "matcher": CLAUDE_MATCHER, "hooks": [hook] })
             } else {
                 json!({ "hooks": [hook] })
