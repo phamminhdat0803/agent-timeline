@@ -1,9 +1,10 @@
 // Màn hình Live (SPEC §5.6): bảng tin thao tác chạy liên tục.
 // Trong app (rail) dùng cỡ chữ như các màn khác; cửa sổ riêng (`standalone`, mở từ nút "Cửa sổ riêng"
 // hoặc menu khay) phóng to chữ để đặt trên màn hình phụ, nhìn từ xa.
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@fluentui/react-components";
-import { FullScreenMaximizeRegular, FullScreenMinimizeRegular, WindowNewRegular } from "@fluentui/react-icons";
+import { ClockRegular, FullScreenMaximizeRegular, FullScreenMinimizeRegular, PulseRegular, WindowNewRegular } from "@fluentui/react-icons";
 import { api, isTauri, toggleFullscreen } from "../api";
 import { useApp, useData, useNewIds } from "../context";
 import { ago, duration, hhmm } from "../format";
@@ -95,12 +96,14 @@ export function LiveView({ standalone = false }: { standalone?: boolean }) {
       </header>
 
       <div className="live-body">
-        <aside className="live-agents" aria-label="Agent đang chạy">
-          <div className="live-h">Agent đang chạy</div>
-          {running.map((s) => <AgentCard key={s.id} s={s} now={now} avatar={big ? 32 : 24} />)}
-          {sessions && !running.length && <div className="empty">Không có agent nào đang chạy.</div>}
-        </aside>
-        <div className="live-feed" aria-label="Thao tác mới nhất" aria-live="polite">
+        <ScrollArea className="live-agents-scroll">
+          <aside className="live-agents" aria-label="Agent đang chạy">
+            <div className="live-h">Agent đang chạy</div>
+            {running.map((s) => <AgentCard key={s.id} s={s} now={now} avatar={big ? 32 : 24} />)}
+            {sessions && !running.length && <div className="empty">Không có agent nào đang chạy.</div>}
+          </aside>
+        </ScrollArea>
+        <ScrollArea className="live-feed" aria-label="Thao tác mới nhất" aria-live="polite">
           <div className="live-h">Thao tác mới nhất</div>
           {(events ?? []).map((e) => (
             <div key={e.id} className={"live-row" + (fresh.has(e.id) ? " flash" : "")}>
@@ -119,7 +122,7 @@ export function LiveView({ standalone = false }: { standalone?: boolean }) {
             </div>
           ))}
           {events && !events.length && <div className="empty">Chưa có thao tác nào.</div>}
-        </div>
+        </ScrollArea>
       </div>
     </section>
   );
@@ -139,12 +142,15 @@ function AgentCard({ s, now, avatar }: { s: DaySession; now: number; avatar: num
   const waiting = idle >= WAITING_MS;
   const last = s.events[0];
   return (
-    <div className={"live-card" + (waiting ? " waiting" : "")}>
-      <div className="row">
-        <AgentChip agent={s.agent} size={avatar} />
-        <div className="ell" style={{ flex: 1 }}>
-          <b>{s.agent}</b>
-          <div className="muted ell">{s.project_name}</div>
+    <article className={"live-card" + (waiting ? " waiting" : "")}>
+      <header className="live-card-head">
+        <span className="live-avatar">
+          <AgentChip agent={s.agent} size={avatar + 10} />
+          <span className="live-presence" aria-hidden="true" />
+        </span>
+        <div className="live-card-who">
+          <b className="ell">{s.agent}</b>
+          <span className="muted ell">{s.project_name}</span>
         </div>
         {waiting ? (
           <span className="live-pill warn" title="Agent im lặng một lúc: có thể đang chờ bạn trả lời">
@@ -153,8 +159,8 @@ function AgentCard({ s, now, avatar }: { s: DaySession; now: number; avatar: num
         ) : (
           <span className="live-pill ok"><LiveDot /> Đang làm</span>
         )}
-      </div>
-      {s.goal && <div className="live-goal ell" title={s.goal}>{s.goal}</div>}
+      </header>
+      {s.goal && <div className="live-goal" title={s.goal}>{s.goal}</div>}
       {last && (
         <div className="live-last">
           <KindChip kind={last.kind} />
@@ -162,9 +168,10 @@ function AgentCard({ s, now, avatar }: { s: DaySession; now: number; avatar: num
           <span className="muted" style={{ whiteSpace: "nowrap" }}>{ago(last.ts)}</span>
         </div>
       )}
-      <div className="muted live-meta">
-        Từ {hhmm(s.started_at)} · {duration(s.started_at, null)} · {s.event_count} thao tác
-      </div>
-    </div>
+      <footer className="muted live-meta">
+        <span><ClockRegular /> {hhmm(s.started_at)} · {duration(s.started_at, null)}</span>
+        <span><PulseRegular /> {s.event_count} thao tác</span>
+      </footer>
+    </article>
   );
 }
