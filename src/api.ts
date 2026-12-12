@@ -9,6 +9,8 @@ import type {
   EventRow,
   ExportFormat,
   FileDiff,
+  Integration,
+  IntegrationPreview,
   NewProjectInput,
   Project,
   ProjectDetail,
@@ -47,6 +49,8 @@ export const api = {
   updateMilestone: (id: number, title: string, dueDate: string | null) =>
     call<void>("update_milestone", { id, title, dueDate }),
   eventFiles: (id: number) => call<FileDiff[]>("get_event_files", { id }),
+  openInEditor: (projectId: number, path: string, line?: number) =>
+    call<void>("open_in_editor", { projectId, path, line: line ?? null }),
   setProjectStatus: (id: number, status: ProjectStatus) => call<void>("update_project_status", { id, status }),
   deleteProject: (id: number) => call<void>("delete_project", { id }),
   addMilestone: (projectId: number, title: string, dueDate: string | null) =>
@@ -56,6 +60,12 @@ export const api = {
   restoreMilestone: (id: number, token: string) => call<void>("restore_milestone", { id, token }),
   markCommitted: (id: number, commitHash: string) => call<void>("mark_session_committed", { id, commitHash }),
   settings: () => call<Settings>("get_settings"),
+  integrations: () => call<Integration[]>("list_integrations"),
+  previewIntegration: (id: string) => call<IntegrationPreview>("preview_integration", { id }),
+  installIntegration: (id: string) => call<Integration>("install_integration", { id }),
+  uninstallIntegration: (id: string) => call<Integration>("uninstall_integration", { id }),
+  getAutostart: () => call<boolean>("get_autostart"),
+  setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
   regenerateToken: () => call<void>("regenerate_token"),
   setStoreDiff: (value: boolean) => call<void>("set_store_diff", { value }),
   setPort: (port: number) => call<void>("set_port", { port }),

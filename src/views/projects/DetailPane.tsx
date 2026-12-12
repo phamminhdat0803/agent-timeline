@@ -2,12 +2,12 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Fragment, useMemo, useState } from "react";
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Tooltip } from "@fluentui/react-components";
-import { CopyRegular, DismissRegular, OpenRegular } from "@fluentui/react-icons";
+import { CodeRegular, CopyRegular, DismissRegular, OpenRegular } from "@fluentui/react-icons";
 import { api, copyText } from "../../api";
 import { useApp, useData } from "../../context";
-import { dateLabel, ddmm, hhmm, shortHash } from "../../format";
+import { dateLabel, ddmm, firstChangedLine, hhmm, laterCommitTitle, shortHash } from "../../format";
 import type { Kind, ProjectDetail } from "../../types";
-import { AgentChip, KindChip } from "../../components/bits";
+import { AgentChip, KindChip, useOpenInEditor } from "../../components/bits";
 import { EventTable } from "./EventTable";
 import { ExportMenu } from "./ReportControls";
 import type { SelectFn, Selection } from "./shared";
@@ -45,6 +45,7 @@ export function DetailPane({
   const [hash, setHash] = useState("");
   const [openDiff, setOpenDiff] = useState<string | null>(null);
   const [history, setHistory] = useState<{ projectId: number; file: string } | null>(null);
+  const openInEditor = useOpenInEditor();
   const sessions = d?.sessions ?? [];
 
   const event = useMemo(() => {
@@ -121,9 +122,13 @@ export function DetailPane({
                       aria-label={`Lịch sử file ${f.path}`} onClick={() => setHistory({ projectId: event.project_id, file: f.path })}>
                       {f.path}
                     </Button>
-                    <span className="mono" style={{ whiteSpace: "nowrap" }}>
-                      {f.added > 0 && <span className="add">+{f.added}</span>}{" "}
+                    <span className="row mono" style={{ whiteSpace: "nowrap", gap: 4 }}>
+                      {f.added > 0 && <span className="add">+{f.added}</span>}
                       {f.removed > 0 && <span className="del">−{f.removed}</span>}
+                      <Tooltip content={`Mở trong VS Code${firstChangedLine(f.diff) ? ` (dòng ${firstChangedLine(f.diff)})` : ""}`} relationship="label">
+                        <Button size="small" appearance="subtle" icon={<CodeRegular />} style={{ minWidth: 0, width: 24, height: 22, padding: 0 }}
+                          onClick={() => void openInEditor(event.project_id, f.path, firstChangedLine(f.diff))} />
+                      </Tooltip>
                     </span>
                   </div>
                   {f.diff && (
@@ -175,22 +180,31 @@ export function DetailPane({
                 {session.event_count} · {session.file_count} file
               </span>
               <span className="k">Commit</span>
-              {session.commit_hash ? (
+              {session.commit_hash || session.later_commit ? (
                 <span className="row" style={{ gap: 6, minWidth: 0 }}>
-                  <span className="mono add seltext" title={session.commit_hash}>{shortHash(session.commit_hash)}</span>
+                  {session.commit_hash ? (
+                    <span className="mono add seltext" title={session.commit_hash}>{shortHash(session.commit_hash)}</span>
+                  ) : (
+                    <span className="mono add seltext" title={laterCommitTitle(session)}>↳ {shortHash(session.later_commit ?? "")}</span>
+                  )}
                   <Button
                     size="small"
                     appearance="transparent"
                     icon={<CopyRegular />}
-                    title={`Sao chép mã đầy đủ ${session.commit_hash}`}
+                    title={`Sao chép mã đầy đủ ${session.commit_hash ?? session.later_commit}`}
                     style={{ minWidth: 0, height: 18, padding: "0 2px", fontSize: 12 }}
                     onClick={async () => {
-                      const h = session.commit_hash ?? "";
+                      const h = session.commit_hash ?? session.later_commit ?? "";
                       notify((await copyText(h)) ? `Đã sao chép mã commit ${shortHash(h)}` : "Không sao chép được", "info");
                     }}
                   >
                     Sao chép
                   </Button>
+                  {!session.commit_hash && (
+                    <span className="muted ell" style={{ minWidth: 0 }} title={laterCommitTitle(session)}>
+                      commit sau{session.later_commit_session ? ` · phiên #${session.later_commit_session}` : ""}
+                    </span>
+                  )}
                 </span>
               ) : (
                 <span className="muted">chưa có</span>
@@ -207,7 +221,7 @@ export function DetailPane({
                 <KindChip key={k} kind={k} count={session.kinds[k]} />
               ))}
             </div>
-            {!session.commit_hash && (session.file_count > 0 || session.suggested_commit) && (
+            {!session.commit_hash && !session.later_commit && (session.file_count > 0 || session.suggested_commit) && (
               <div className="row" style={{ marginTop: 4 }}>
                 <Input
                   size="small"
@@ -232,7 +246,7 @@ export function DetailPane({
                 </Button>
               </div>
             )}
-            {!session.commit_hash && session.suggested_commit && (
+            {!session.commit_hash && !session.later_commit && session.suggested_commit && (
               <Button appearance="subtle" size="small" title={session.suggested_commit}
                 onClick={() => setHash(session.suggested_commit ?? "")}>
                 Dùng gợi ý {shortHash(session.suggested_commit)}

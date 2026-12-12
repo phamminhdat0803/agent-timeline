@@ -211,13 +211,20 @@ async fn end_session(State(ctx): State<Shared>, Body(input): Body<EndInput>) -> 
     (ctx.notify)(project_id);
     if let Some((path, started, ended)) = candidate {
         tokio::task::spawn_blocking(move || {
-            let Some(hash) = crate::git_commit::since(&path, &started, &ended) else { return };
-            let updated = ctx.db.conn().execute(
-                "UPDATE sessions SET suggested_commit = ?2 WHERE id = ?1 AND ended_at = ?3 AND commit_hash IS NULL",
-                rusqlite::params![session_id, hash, ended],
-            );
-            if matches!(updated, Ok(1)) {
-                (ctx.notify)(project_id);
+            if let Some(hash) = crate::git_commit::since(&path, &started, &ended) {
+                let updated = ctx.db.conn().execute(
+                    "UPDATE sessions SET suggested_commit = ?2 WHERE id = ?1 AND ended_at = ?3 AND commit_hash IS NULL",
+                    rusqlite::params![session_id, hash, ended],
+                );
+                if matches!(updated, Ok(1)) {
+                    (ctx.notify)(project_id);
+                }
+            }
+            // Phiên này có thể vừa commit gộp luôn thay đổi của các phiên trước (SPEC §4.5).
+            if let Some(pid) = project_id {
+                for changed in crate::git_commit::resolve_later(&ctx.db, Some(pid)) {
+                    (ctx.notify)(Some(changed));
+                }
             }
         });
     }

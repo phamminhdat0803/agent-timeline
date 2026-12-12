@@ -1,10 +1,10 @@
 // Màn "Cài đặt" (SPEC §5.5).
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useEffect, useState } from "react";
-import { Button, Input, Radio, RadioGroup } from "@fluentui/react-components";
+import { Button, Input, Radio, RadioGroup, Switch } from "@fluentui/react-components";
 import { ArrowClockwiseRegular } from "@fluentui/react-icons";
 import { api, isTauri, serverLabel } from "../api";
-import { useApp, useData, type ThemeMode } from "../context";
+import { useApp, useData, type Density, type ThemeMode } from "../context";
 import { StatusDot } from "../components/bits";
 
 /** Ô số kèm nút Lưu; nút chỉ bật khi giá trị đổi và hợp lệ. */
@@ -63,8 +63,9 @@ function NumberSetting({
 }
 
 export function SettingsView() {
-  const { themeMode, setThemeMode, notify, refresh } = useApp();
+  const { themeMode, setThemeMode, density, setDensity, notify, refresh } = useApp();
   const { data: s, reload } = useData(api.settings);
+  const autostart = useData(api.getAutostart);
 
   const run = async (job: () => Promise<void>, ok: string) => {
     try {
@@ -100,6 +101,40 @@ export function SettingsView() {
               <Radio value="dark" label="Tối" />
             </RadioGroup>
             <span />
+          </div>
+          <div className="field">
+            <div className="lbl">
+              Mật độ dòng<small>Gọn: dòng thấp hơn, xem được nhiều phiên hơn trên màn nhỏ</small>
+            </div>
+            <RadioGroup
+              layout="horizontal"
+              value={density}
+              onChange={(_, v) => setDensity(v.value as Density)}
+              aria-label="Mật độ dòng"
+            >
+              <Radio value="normal" label="Thường" />
+              <Radio value="compact" label="Gọn" />
+            </RadioGroup>
+            <span />
+          </div>
+
+          <div className="grouph">Hệ thống</div>
+          <div className="field">
+            <div className="lbl">
+              Khởi động cùng Windows<small>Mở sẵn ở khay khi đăng nhập, để không lỡ thao tác nào của agent</small>
+            </div>
+            <span className="muted">{autostart.data ? "Bật: app chạy nền ở khay hệ thống" : "Tắt"}</span>
+            <Switch
+              checked={!!autostart.data}
+              disabled={autostart.data === null}
+              onChange={(_, v) =>
+                run(
+                  () => api.setAutostart(v.checked),
+                  v.checked ? "Agent Timeline sẽ mở cùng Windows (nằm ở khay)" : "Đã tắt khởi động cùng Windows",
+                )
+              }
+              aria-label="Khởi động cùng Windows"
+            />
           </div>
 
           <div className="grouph">Máy chủ nhận sự kiện</div>

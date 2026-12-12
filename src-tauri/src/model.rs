@@ -69,6 +69,10 @@ pub struct Session {
     pub ended_at: Option<String>,
     pub commit_hash: Option<String>,
     pub suggested_commit: Option<String>,
+    /// Commit (mã đầy đủ) đã gộp thay đổi của phiên về sau, do app dò từ git.
+    pub later_commit: Option<String>,
+    /// Phiên đã báo commit đó, nếu có.
+    pub later_commit_session: Option<i64>,
     pub event_count: i64,
     pub file_count: i64,
     pub kinds: BTreeMap<String, i64>,

@@ -3,6 +3,7 @@
 // của queries.rs sẽ viết ở P2 (SPEC §3.2), nên giữ đúng quy tắc trong spec.
 
 import type {
+  Integration,
   AgentInfo,
   EventRow,
   FileChange,
@@ -44,6 +45,7 @@ interface RawSession {
   last_activity_at: string;
   ended_at: string | null;
   commit_hash: string | null;
+  later_commit?: string | null;
 }
 interface RawEvent {
   id: number;
@@ -396,6 +398,8 @@ function seed() {
       if (!recent || rand() < 0.4) {
         s.commit_hash = hex(7);
         s.summary = `Hoàn thành: ${goalItem[1].toLowerCase()}.`;
+      } else if (d === 1) {
+        s.later_commit = hex(40); // hôm qua chưa commit trong phiên, commit gộp về sau
       }
     }
     if (def.running) {
@@ -440,7 +444,7 @@ function eventRow(e: RawEvent): EventRow {
 
 function uncommittedPaths(projectId?: number): Set<string> {
   const open = new Set(
-    db.sessions.filter((s) => !s.commit_hash && (projectId === undefined || s.project_id === projectId)).map((s) => s.id),
+    db.sessions.filter((s) => !s.commit_hash && !s.later_commit && (projectId === undefined || s.project_id === projectId)).map((s) => s.id),
   );
   const paths = new Set<string>();
   for (const e of db.events) if (open.has(e.session_id)) for (const f of e.files) paths.add(`${e.project_id}:${f.path}`);
@@ -477,7 +481,7 @@ function sessionView(s: RawSession): Session {
     kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
     e.files.forEach((f) => files.add(f.path));
   }
-  return { ...s, suggested_commit: null, event_count: events.length, file_count: files.size, kinds, events };
+  return { ...s, suggested_commit: null, later_commit: s.later_commit ?? null, later_commit_session: null, event_count: events.length, file_count: files.size, kinds, events };
 }
 
 function projectDetail(id: number): ProjectDetail {
@@ -564,6 +568,19 @@ function settings(): Settings {
 type Args = Record<string, unknown>;
 
 const searchText = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{Mark}/gu, "").replaceAll("đ", "d");
+
+let mockAutostart = false;
+const mockIntegrations: Integration[] = [
+  { id: "claude-code", name: "Claude Code", agent: "Claude Code", config_path: "C:\\Users\\ban\\.claude.json", state: "outdated", detail: "MCP: đã cài · Hook: chưa cài", warning: null, hooks: true },
+  { id: "codex", name: "Codex", agent: "Codex", config_path: "C:\\Users\\ban\\.codex\\config.toml", state: "installed", detail: "đang ghim dự án “shop-admin-dashboard” (ATL_PROJECT)", warning: null, hooks: false },
+  { id: "cursor", name: "Cursor", agent: "Cursor", config_path: "C:\\Users\\ban\\.cursor\\mcp.json", state: "missing", detail: null, warning: null, hooks: false },
+  { id: "vscode", name: "VS Code (Copilot)", agent: "GitHub Copilot", config_path: "C:\\Users\\ban\\AppData\\Roaming\\Code\\User\\mcp.json", state: "error", detail: "File có chú thích, hãy dùng Sao chép cấu hình.", warning: null, hooks: false },
+  { id: "opencode", name: "OpenCode", agent: "OpenCode", config_path: "C:\\Users\\ban\\.config\\opencode\\opencode.json", state: "missing", detail: null, warning: null, hooks: false },
+  { id: "gemini-cli", name: "Gemini CLI", agent: "Gemini CLI", config_path: "C:\\Users\\ban\\.gemini\\settings.json", state: "absent", detail: null, warning: null, hooks: false },
+  { id: "antigravity", name: "Antigravity", agent: "Antigravity", config_path: "C:\\Users\\ban\\.gemini\\config\\mcp_config.json", state: "missing", detail: null, warning: null, hooks: false },
+  { id: "windsurf", name: "Windsurf", agent: "Windsurf", config_path: "C:\\Users\\ban\\.codeium\\windsurf\\mcp_config.json", state: "absent", detail: null, warning: null, hooks: false },
+  { id: "claude-desktop", name: "Claude Desktop", agent: "Claude Desktop", config_path: "C:\\Users\\ban\\AppData\\Roaming\\Claude\\claude_desktop_config.json", state: "absent", detail: null, warning: null, hooks: false },
+];
 
 const handlers: Record<string, (a: Args) => unknown> = {
   get_stats: () => stats(),
@@ -708,6 +725,32 @@ const handlers: Record<string, (a: Args) => unknown> = {
   get_settings: () => settings(),
   regenerate_token: () => {
     db.settings.token = hex(32);
+  },
+  list_integrations: () => mockIntegrations.map((i) => ({ ...i })),
+  preview_integration: (a) => {
+    const it = mockIntegrations.find((i) => i.id === a.id)!;
+    return {
+      files: [it.config_path],
+      snippet: JSON.stringify({ mcpServers: { "agent-timeline": { command: "node", args: [settings().mcp_script_path], env: { ATL_AGENT: it.name } } } }, null, 2),
+      notes: ["Chỉ thêm hoặc sửa mục “agent-timeline”, giữ nguyên các cấu hình khác.", "Bản xem trước: không ghi file thật."],
+    };
+  },
+  install_integration: (a) => {
+    const it = mockIntegrations.find((i) => i.id === a.id)!;
+    Object.assign(it, { state: "installed", detail: it.hooks ? "MCP: đã cài · Hook: đã cài" : null });
+    return { ...it };
+  },
+  uninstall_integration: (a) => {
+    const it = mockIntegrations.find((i) => i.id === a.id)!;
+    Object.assign(it, { state: "missing", detail: null });
+    return { ...it };
+  },
+  get_autostart: () => mockAutostart,
+  open_in_editor: (a) => {
+    throw new Error(`Bản xem trước không mở được VS Code (${a.path}${a.line ? `:${a.line}` : ""})`);
+  },
+  set_autostart: (a) => {
+    mockAutostart = a.enabled as boolean;
   },
   set_store_diff: (a) => {
     db.settings.store_diff = a.value as boolean;

@@ -2,10 +2,11 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Button, Checkbox, MessageBar, MessageBarActions, MessageBarBody, Tab, TabList } from "@fluentui/react-components";
-import { ArrowUndoRegular, ChevronDownRegular, ChevronRightRegular, DeleteRegular, EditRegular } from "@fluentui/react-icons";
+import { ArrowCollapseAllRegular, ArrowExpandAllRegular, ArrowUndoRegular, ChevronDownRegular, ChevronRightRegular, DeleteRegular, EditRegular } from "@fluentui/react-icons";
 import { api } from "../../api";
+import { useCommand } from "../../commands";
 import { useApp, useNewIds } from "../../context";
-import { dateLabel, dayKey, dayLabel, ddmm, deadlineInfo, duration, hhmm, shortHash } from "../../format";
+import { dateLabel, dayKey, dayLabel, ddmm, deadlineInfo, duration, hhmm, laterCommitTitle, shortHash } from "../../format";
 import type { Kind, Milestone, ProjectDetail, ReportScope } from "../../types";
 import { AgentChip, DiffCount, FileList, KindChip, LiveDot, StatusDot } from "../../components/bits";
 import { DayView } from "./DayView";
@@ -76,6 +77,41 @@ export function ProjectDetailView({
     else next.add(id);
     setCollapsed(next);
   };
+  // Lọc theo agent: bấm chip để ẩn/hiện phiên của agent đó (SPEC §5.3).
+  const [hiddenAgents, setHiddenAgents] = useState<Set<string>>(new Set());
+  const agentCounts = new Map<string, number>();
+  for (const s of d.sessions) agentCounts.set(s.agent, (agentCounts.get(s.agent) ?? 0) + 1);
+  const sessions = d.sessions.filter((s) => !hiddenAgents.has(s.agent));
+  const toggleAgent = (agent: string) => {
+    const next = new Set(hiddenAgents);
+    if (next.has(agent)) next.delete(agent);
+    else next.add(agent);
+    setHiddenAgents(next);
+  };
+  const allCollapsed = sessions.every((s) => collapsed.has(s.id));
+  const allExpanded = sessions.every((s) => !collapsed.has(s.id));
+  const expandAll = () => setCollapsed(new Set());
+  const collapseAll = () => setCollapsed(new Set(d.sessions.map((s) => s.id)));
+  useCommand("expand-all", expandAll);
+  useCommand("collapse-all", collapseAll);
+
+  // Thao tác được chọn (từ bảng lệnh, Chi tiết…) nằm trong phiên đang thu gọn thì mở phiên đó, rồi cuộn tới.
+  const selEventSession = sel?.type === "event" ? d.sessions.find((s) => s.events.some((e) => e.id === sel.id))?.id : undefined;
+  useEffect(() => {
+    if (selEventSession !== undefined && collapsed.has(selEventSession)) {
+      setCollapsed((c) => {
+        const next = new Set(c);
+        next.delete(selEventSession);
+        return next;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selEventSession]);
+  useEffect(() => {
+    if (!sel) return;
+    const el = document.querySelector(sel.type === "event" ? `[data-event-id="${sel.id}"]` : `[data-session-id="${sel.id}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [sel, collapsed]);
 
   let lastDay = "";
   return (
@@ -114,6 +150,28 @@ export function ProjectDetailView({
           <Tab value="files">File thay đổi</Tab>
         </TabList>
         <div style={{ flex: 1 }} />
+        {tab === "timeline" && !filtered && sessions.length > 0 && (
+          <span className="row" style={{ gap: 2, flex: "none" }}>
+            <Button
+              size="small"
+              appearance="subtle"
+              icon={<ArrowExpandAllRegular />}
+              title="Mở tất cả phiên"
+              aria-label="Mở tất cả phiên"
+              disabled={allExpanded}
+              onClick={expandAll}
+            />
+            <Button
+              size="small"
+              appearance="subtle"
+              icon={<ArrowCollapseAllRegular />}
+              title="Thu gọn tất cả phiên"
+              aria-label="Thu gọn tất cả phiên"
+              disabled={allCollapsed}
+              onClick={collapseAll}
+            />
+          </span>
+        )}
         {tab === "timeline" && filters}
       </div>
 
@@ -137,6 +195,26 @@ export function ProjectDetailView({
         </MessageBar>
       )}
 
+      {tab === "timeline" && !filtered && agentCounts.size > 1 && (
+        <div className="agent-chips" role="toolbar" aria-label="Lọc theo agent">
+          <span className="muted">Agent:</span>
+          {[...agentCounts].map(([agent, n]) => {
+            const on = !hiddenAgents.has(agent);
+            return (
+              <button key={agent} type="button" className={"agent-chip" + (on ? " on" : "")} aria-pressed={on}
+                title={on ? `Ẩn phiên của ${agent}` : `Hiện phiên của ${agent}`} onClick={() => toggleAgent(agent)}>
+                <AgentChip agent={agent} size={16} />
+                {agent}
+                <span className="muted">{n}</span>
+              </button>
+            );
+          })}
+          {hiddenAgents.size > 0 && (
+            <Button size="small" appearance="transparent" onClick={() => setHiddenAgents(new Set())}>Hiện tất cả</Button>
+          )}
+        </div>
+      )}
+
       <ScrollArea className="pbody">
         {tab === "timeline" && filtered && <EventTable scope={scope} sel={sel} setSel={setSel} invalid={invalidRange} />}
         {tab === "timeline" && !filtered && (
@@ -153,7 +231,12 @@ export function ProjectDetailView({
               </tr>
             </thead>
             <tbody>
-              {d.sessions.map((s) => {
+              {sessions.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty">Đang ẩn phiên của mọi agent. Bấm một chip ở trên để hiện lại.</td>
+                </tr>
+              )}
+              {sessions.map((s) => {
                 const day = dayKey(s.started_at);
                 const newDay = day !== lastDay;
                 lastDay = day;
@@ -167,6 +250,7 @@ export function ProjectDetailView({
                       </tr>
                     )}
                     <tr
+                      data-session-id={s.id}
                       className={"grp" + (sel?.type === "session" && sel.id === s.id ? " on" : "")}
                       onClick={() => setSel({ type: "session", id: s.id })}
                       onDoubleClick={() => setSel({ type: "session", id: s.id }, { reveal: true })}
@@ -216,11 +300,13 @@ export function ProjectDetailView({
                             style={{
                               width: 96,
                               textAlign: "right",
-                              color: s.commit_hash ? undefined : s.file_count ? "var(--warn)" : "var(--text-2)",
+                              color: s.commit_hash || s.later_commit ? undefined : s.file_count ? "var(--warn)" : "var(--text-2)",
                             }}
                           >
                             {s.commit_hash ? (
                               <span className="add" title={s.commit_hash}>✓ {shortHash(s.commit_hash)}</span>
+                            ) : s.later_commit ? (
+                              <span className="add" title={laterCommitTitle(s)}>↳ {shortHash(s.later_commit)}</span>
                             ) : s.file_count ? (
                               "chưa commit"
                             ) : (
@@ -258,7 +344,7 @@ export function ProjectDetailView({
                             {e.detail && <span className="muted mono event-detail"> · {e.detail}</span>}</span>
                           </td>
                           <td className="event-files">
-                            <FileList files={e.files} />
+                            <FileList files={e.files} projectId={e.project_id} />
                           </td>
                           <td className="r">
                             <DiffCount files={e.files} />

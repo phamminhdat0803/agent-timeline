@@ -12,6 +12,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema.sql"),
     include_str!("milestone_undo.sql"),
     include_str!("timeline_reports.sql"),
+    include_str!("later_commit.sql"),
 ];
 
 pub struct Db(Mutex<Connection>);

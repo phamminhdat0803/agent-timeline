@@ -7,9 +7,11 @@
 
 mod commands;
 mod db;
+mod editor;
 mod error;
 mod git_commit;
 mod ingest;
+mod integrations;
 mod model;
 mod platform;
 mod queries;
@@ -45,6 +47,8 @@ fn install_bridge_script(path: &std::path::Path, contents: &str) {
     }
 }
 pub const CHANGED_EVENT: &str = "timeline:changed";
+/// Tham số Windows truyền khi mở app cùng hệ thống (SPEC §5.5): app chỉ nằm ở khay.
+const AUTOSTART_ARG: &str = "--autostart";
 
 fn emit_changed(app: &AppHandle, project_id: Option<i64>) {
     let _ = app.emit(CHANGED_EVENT, serde_json::json!({ "project_id": project_id }));
@@ -53,10 +57,27 @@ fn emit_changed(app: &AppHandle, project_id: Option<i64>) {
 
 /// Mỗi 30 giây đóng các phiên agent đã im lặng quá lâu, để chấm "đang chạy" tự tắt mà không cần bấm làm mới,
 /// và cập nhật icon khay (phiên chuyển sang "im lặng" mà không có thao tác mới nào báo).
+/// Dò commit gộp cho các phiên chưa commit (SPEC §4.5), chạy ngoài luồng async vì gọi git.
+fn spawn_resolve_commits(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<AppState>().db.clone();
+        for project_id in git_commit::resolve_later(&db, None) {
+            emit_changed(&app, Some(project_id));
+        }
+    });
+}
+
 async fn sweep_loop(app: AppHandle) {
     let mut tick = tokio::time::interval(Duration::from_secs(30));
+    let mut ticks: u32 = 0;
     loop {
         tick.tick().await;
+        // Lần đầu (khi khởi động) và mỗi 2 phút: người dùng có thể commit ngoài phiên agent.
+        if ticks % 4 == 0 {
+            spawn_resolve_commits(&app);
+        }
+        ticks = ticks.wrapping_add(1);
         let state = app.state::<AppState>();
         let closed = {
             let conn = state.db.conn();
@@ -86,6 +107,7 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::Builder::new().args([AUTOSTART_ARG]).build())
         .setup(|app| {
             // %APPDATA%\agent-timeline (SPEC §2.1)
             let dir = app.path().data_dir()?.join("agent-timeline");
@@ -118,6 +140,15 @@ pub fn run() {
                 server_handle: tokio::sync::Mutex::new(None),
             });
             tray::setup(app.handle())?;
+
+            // Mở cùng Windows thì chỉ nằm ở khay; mở tay thì hiện cửa sổ (tauri.conf: visible = false
+            // để cửa sổ không loé lên rồi ẩn).
+            if !std::env::args().any(|a| a == AUTOSTART_ARG) {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -157,6 +188,13 @@ pub fn run() {
             commands::list_day_sessions,
             commands::get_activity_days,
             commands::open_live_window,
+            commands::list_integrations,
+            commands::preview_integration,
+            commands::install_integration,
+            commands::uninstall_integration,
+            commands::get_autostart,
+            commands::open_in_editor,
+            commands::set_autostart,
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được Agent Timeline");

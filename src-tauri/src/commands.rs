@@ -13,7 +13,7 @@ use crate::db::Db;
 use crate::error::{Result, invalid};
 use crate::model::*;
 use crate::queries::{self, running_threshold};
-use crate::{ingest, platform, server, settings};
+use crate::{ingest, integrations, platform, server, settings};
 
 #[derive(Debug, Default, Clone)]
 pub struct ServerStatus {
@@ -322,4 +322,66 @@ pub async fn restart_server(app: AppHandle, state: State<'_, AppState>) -> Resul
 #[tauri::command]
 pub fn is_mica() -> bool {
     platform::supports_mica()
+}
+
+// ---------------- Cài vào agent (SPEC §4.6) ----------------
+
+fn integration_env(state: &AppState) -> Result<integrations::Env> {
+    // Agent chạy ngoài app cần đường dẫn vật lý của script (Windows có thể chuyển hướng AppData).
+    let script = dunce::canonicalize(&state.mcp_script_path).unwrap_or_else(|_| state.mcp_script_path.clone());
+    let conn = state.db.conn();
+    let mut stmt = conn.prepare("SELECT path FROM projects WHERE path IS NOT NULL AND path <> ''")?;
+    let paths = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(integrations::Env::detect(script.to_string_lossy().into_owned(), paths))
+}
+
+#[tauri::command]
+pub async fn list_integrations(state: State<'_, AppState>) -> Result<Vec<integrations::Integration>> {
+    Ok(integrations::list(&integration_env(&state)?))
+}
+
+#[tauri::command]
+pub async fn preview_integration(state: State<'_, AppState>, id: String) -> Result<integrations::Preview> {
+    integrations::preview(&integration_env(&state)?, &id)
+}
+
+#[tauri::command]
+pub async fn install_integration(state: State<'_, AppState>, id: String) -> Result<integrations::Integration> {
+    integrations::install(&integration_env(&state)?, &id)
+}
+
+#[tauri::command]
+pub async fn uninstall_integration(state: State<'_, AppState>, id: String) -> Result<integrations::Integration> {
+    integrations::uninstall(&integration_env(&state)?, &id)
+}
+
+// ---------------- Khởi động cùng Windows (SPEC §5.5) ----------------
+
+#[tauri::command]
+pub async fn get_autostart(app: AppHandle) -> Result<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().map_err(|e| invalid(format!("Không đọc được cài đặt khởi động: {e}")))
+}
+
+#[tauri::command]
+pub async fn set_autostart(app: AppHandle, enabled: bool) -> Result<()> {
+    use tauri_plugin_autostart::ManagerExt;
+    let launcher = app.autolaunch();
+    let result = if enabled { launcher.enable() } else { launcher.disable() };
+    result.map_err(|e| invalid(format!("Không đổi được cài đặt khởi động: {e}")))
+}
+
+// ---------------- Mở file trong VS Code (SPEC §5.3) ----------------
+
+#[tauri::command]
+pub async fn open_in_editor(state: State<'_, AppState>, project_id: i64, path: String, line: Option<u32>) -> Result<()> {
+    use rusqlite::OptionalExtension;
+    let root: Option<String> = state
+        .db
+        .conn()
+        .query_row("SELECT path FROM projects WHERE id = ?1", [project_id], |r| r.get(0))
+        .optional()?
+        .flatten();
+    let file = crate::editor::resolve(root.as_deref(), &path)?;
+    crate::editor::open(&file, line)
 }

@@ -18,6 +18,7 @@ import { ago } from "../format";
 import { AgentChip, LiveDot, StatusDot } from "../components/bits";
 import { CommandButton } from "../components/CommandButton";
 import { WorkspacePanel, useWorkspacePanels } from "../components/WorkspacePanels";
+import { IntegrationsSection } from "./IntegrationsSection";
 
 const TOOLS: [string, string, string][] = [
   ["start_session", "Bắt đầu nhiệm vụ", "Mục tiêu, agent, model, nhánh git"],
@@ -84,7 +85,8 @@ codex mcp get agent-timeline`,
     cursor: `// .cursor/mcp.json trong thư mục dự án\n${mcpJson("Cursor")}`,
     other: `// Cấu hình MCP chuẩn (stdio): DeepSeek, Kiro, Windsurf, Trae…\n// Đổi ATL_AGENT thành tên agent để timeline hiển thị đúng\n${mcpJson("DeepSeek v4.1 flash")}`,
     rules: `## Agent Timeline (dán vào AGENTS.md / CLAUDE.md / .cursorrules)
-- Khi bắt đầu một nhiệm vụ: gọi tool \`start_session\` với goal là mục tiêu ngắn gọn.
+- Khi bắt đầu một nhiệm vụ: gọi tool \`start_session\` với goal là mục tiêu ngắn gọn
+  và cwd là đường dẫn tuyệt đối tới thư mục gốc dự án.
 - Sau MỖI thay đổi có ý nghĩa (thêm tính năng, sửa lỗi, refactor, chạy test, chạy lệnh build/cài đặt):
   gọi \`log_event\` với kind phù hợp (feature | fix | refactor | test | command | edit | note),
   title một câu tiếng Việt, và danh sách files kèm số dòng thêm/bớt.
@@ -190,8 +192,10 @@ codex mcp get agent-timeline`,
               />
             </div>
 
+            <IntegrationsSection />
+
             <div className="grouph mcp-project-picker">
-              <span style={{ flex: 1 }}>Cấu hình cho agent</span>
+              <span style={{ flex: 1 }}>Cấu hình thủ công</span>
               <Combobox
                 size="small"
                 placeholder="Chọn dự án để điền ATL_PROJECT"

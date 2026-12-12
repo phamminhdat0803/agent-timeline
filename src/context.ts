@@ -8,6 +8,7 @@ export type Route =
   | { view: "settings" };
 
 export type ThemeMode = "system" | "light" | "dark";
+export type Density = "normal" | "compact";
 export type ToastIntent = "info" | "success" | "warning" | "error";
 
 export interface AppCtx {
@@ -24,6 +25,9 @@ export interface AppCtx {
   undoMilestoneDeletion: () => Promise<void>;
   themeMode: ThemeMode;
   setThemeMode: (m: ThemeMode) => void;
+  /** Mật độ dòng: "compact" thu chiều cao dòng để xem được nhiều phiên hơn (SPEC §5.5). */
+  density: Density;
+  setDensity: (d: Density) => void;
 }
 
 export const AppContext = createContext<AppCtx | null>(null);

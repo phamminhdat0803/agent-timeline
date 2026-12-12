@@ -103,6 +103,19 @@ export function shortHash(hash: string): string {
   return hash.trim().slice(0, 7);
 }
 
+/** Tooltip cho phiên được commit gộp về sau (`later_commit`). */
+export function laterCommitTitle(s: { later_commit: string | null; later_commit_session: number | null }): string {
+  if (!s.later_commit) return "";
+  return `Thay đổi của phiên đã nằm trong commit ${s.later_commit}, commit sau khi phiên kết thúc` +
+    (s.later_commit_session ? ` (ở phiên #${s.later_commit_session})` : "");
+}
+
+/** Dòng đầu tiên bị đổi trong diff (số dòng mới của hunk đầu `@@ -a,b +c,d @@`), để mở file đúng chỗ. */
+export function firstChangedLine(diff: string | null | undefined): number | undefined {
+  const m = diff?.match(/^@@ -\d+(?:,\d+)? \+(\d+)/m);
+  return m ? Math.max(1, Number(m[1])) : undefined;
+}
+
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }

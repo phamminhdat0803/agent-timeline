@@ -89,7 +89,8 @@ CREATE TABLE sessions (
   started_at        TEXT NOT NULL,
   last_activity_at  TEXT NOT NULL,
   ended_at          TEXT,
-  commit_hash       TEXT
+  commit_hash       TEXT,                     -- agent báo hoặc người dùng gắn
+  later_commit      TEXT                      -- migration 4: commit gộp về sau, app dò từ git (§4.5)
 );
 CREATE INDEX ix_sessions_project ON sessions(project_id, started_at DESC);
 CREATE UNIQUE INDEX ux_sessions_ext ON sessions(agent, external_id) WHERE external_id IS NOT NULL;
@@ -143,7 +144,7 @@ Migration bằng `PRAGMA user_version`. Bật `journal_mode=WAL`, `foreign_keys=
 | `project.progress` | số mốc xong / tổng số mốc (0 nếu chưa có mốc; 1 nếu `status = done`) |
 | `project.current_milestone` | mốc chưa xong có `due_date` sớm nhất, không có thì mốc chưa xong đầu tiên |
 | `project.running` | có phiên `ended_at IS NULL` và `last_activity_at` trong `idle_minutes` |
-| `project.uncommitted_files` | số path khác nhau trong `event_files` thuộc các phiên `commit_hash IS NULL` |
+| `project.uncommitted_files` | số path khác nhau trong `event_files` thuộc các phiên `commit_hash IS NULL AND later_commit IS NULL` |
 | `project.agents` | agent khác nhau, sắp theo lần hoạt động gần nhất |
 | `project.last_event` | `{title, ts}` của thao tác mới nhất |
 | Trạng thái hiển thị (`T4`) | paused → xám `#8A8886`; done → xanh lá `#107C10`; running → `#13A10E` + chấm nhấp nháy; trễ hạn → `#C42B1C`; ≤ 5 ngày tới hạn → cam `#CA5010`; còn lại → xanh `#0F6CBD` |
@@ -225,21 +226,62 @@ Một file Node ≥ 18, tự viết JSON-RPC MCP qua stdio (không dùng SDK, đ
 
 | Tool | Khi nào gọi | Tham số |
 |---|---|---|
-| `start_session` | Bắt đầu nhiệm vụ | `goal`, `model?`, `branch?` |
+| `start_session` | Bắt đầu nhiệm vụ | `goal`, `model?`, `branch?`, `cwd?` |
 | `log_event` | Sau mỗi thay đổi, lệnh, lần chạy test | `kind`, `title`, `detail?`, `files?[{path,added,removed}]` |
 | `end_session` | Xong nhiệm vụ | `summary`, `commit_hash?` |
-| `add_milestone` | Đặt / hoàn thành mốc | `title`, `due_date?`, `done?` |
-| `get_timeline` | Agent xem lần trước đã làm gì | `limit?` (chỉ đọc) |
+| `add_milestone` | Đặt / hoàn thành mốc | `title`, `due_date?`, `done?`, `cwd?` |
+| `get_timeline` | Agent xem lần trước đã làm gì | `limit?`, `cwd?` (chỉ đọc) |
 
 Bridge giữ `session_id` hiện tại trong bộ nhớ tiến trình. Nếu app chưa chạy thì tool trả lời “Agent Timeline chưa chạy” (không ném lỗi).
 
 Chi tiết đã chốt khi làm (P4):
 - App ghi `bridge.json` (`{url, token}`) cạnh script, mỗi lần khởi động và mỗi khi đổi cổng/token. Script đọc biến môi trường trước, không có thì đọc file này (đọc lại mỗi request) → cấu hình agent trên cùng máy không cần `ATL_URL`/`ATL_TOKEN`, tạo token mới không làm hỏng agent.
 - Hook xử lý thêm `UserPromptSubmit` (mở/nối phiên theo `session_id`, mục tiêu = dòng đầu prompt, tự đọc nhánh git) và `SessionEnd` (đóng phiên).
-- MCP không có `ATL_PROJECT` mà thư mục làm việc là home / gốc ổ đĩa / thư mục hệ thống → báo lỗi yêu cầu đặt `ATL_PROJECT`, không tự tạo dự án rác.
+- MCP không có `ATL_PROJECT` mà thư mục làm việc là home / gốc ổ đĩa / thư mục hệ thống → báo lỗi yêu cầu truyền `cwd` hoặc đặt `ATL_PROJECT`, không tự tạo dự án rác.
+- `cwd?` (đường dẫn tuyệt đối tới thư mục gốc dự án): cấu hình MCP cài chung cho mọi dự án (§4.6) không biết agent đang ở đâu, vì nhiều công cụ (Codex desktop, Claude Desktop…) chạy MCP từ thư mục của chính nó. Bridge nhớ thư mục này cho các lần gọi sau trong tiến trình; bỏ qua đường dẫn tương đối hoặc thư mục không an toàn. Đoạn “Hướng dẫn cho agent” nhắc truyền `cwd`.
 - Test: `npm run test:mcp` (node:test, máy chủ giả).
 
 ---
+
+### 4.5 Phiên được commit gộp về sau
+
+Agent thường không commit trong từng phiên; người dùng (hoặc một phiên sau) commit gộp một lần. Để những phiên đó không bị báo “chưa commit” mãi:
+
+- Xét các phiên đã kết thúc, có sửa file, chưa có `commit_hash` lẫn `later_commit`, thuộc dự án có `path` nằm trong một repo git.
+- Mỗi dự án chạy 3 lệnh git (không giữ khoá DB khi chạy): `rev-parse --show-prefix`, `status --porcelain -z -uall` (file còn thay đổi treo, kể cả file mới), `log --name-only --since=<lần sửa cũ nhất cần xét>`.
+- Xét từng file của phiên, mốc là lần sửa cuối của phiên ở file đó:
+  - có commit chạm file từ mốc đó trở đi → lần sửa đã được commit (file đang bẩn là do phiên sau sửa tiếp, không tính);
+  - không có commit nào mà git còn thấy file thay đổi → **còn treo**, cả phiên giữ “chưa commit”;
+  - không có commit, cũng không thay đổi (file nháp đã xoá, file bị ignore, sửa rồi hoàn tác) → bỏ qua file đó.
+- Phiên được đánh dấu khi không file nào còn treo và có ít nhất một file đã được commit. `later_commit` = mã đầy đủ của commit muộn nhất trong số commit đầu tiên của từng file.
+- File nằm ngoài thư mục dự án, thư mục không phải repo git, git lỗi hoặc quá giờ (2–10 giây) → bỏ qua, phiên giữ “chưa commit”.
+- Chạy khi app khởi động, mỗi 2 phút, và sau mỗi `end_session` (cho dự án đó).
+- `commit_hash` vẫn ưu tiên khi hiển thị; bản xuất dùng `COALESCE(commit_hash, later_commit)`.
+
+### 4.6 Cài vào agent (một nút)
+
+Mục **Cài vào agent** trong màn Kết nối MCP ghi cấu hình MCP vào file cấu hình **toàn máy** của từng công cụ (module `integrations.rs`):
+
+| Công cụ | File | Mục ghi |
+|---|---|---|
+| Claude Code | `~/.claude.json` + `~/.claude/settings.json` | `mcpServers.agent-timeline` (`type: "stdio"`) + hook `UserPromptSubmit` / `PostToolUse` (matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash`) / `SessionEnd` |
+| Codex | `~/.codex/config.toml` | `[mcp_servers.agent-timeline]` (sửa bằng `toml_edit`, giữ nguyên định dạng và chú thích) |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers` |
+| VS Code (Copilot) | `%APPDATA%\Code\User\mcp.json` | `servers` (`type: "stdio"`) |
+| OpenCode | `~/.config/opencode/opencode.json` | `mcp` (hoặc `mcp.servers` nếu file đã theo schema 2.x): `type: "local"`, `command: [node, script]`, `environment` |
+| Gemini CLI | `~/.gemini/settings.json` | `mcpServers` |
+| Antigravity | `~/.gemini/config/mcp_config.json` (bản cũ: `~/.gemini/antigravity/mcp_config.json`) | `mcpServers` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` |
+| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` (bản MSIX: thư mục ảo trong `%LOCALAPPDATA%\Packages\Claude_*`) | `mcpServers` |
+
+- Mục ghi: `command` = đường dẫn tuyệt đối tới `node.exe` tìm trên PATH (agent mở từ Start menu có PATH khác terminal), `args` = [đường dẫn vật lý của script], `env.ATL_AGENT` = tên công cụ. Không đặt `ATL_PROJECT`: dự án nhận theo thư mục (hook, `cwd` của MCP, hoặc tham số `cwd`).
+- Trạng thái mỗi dòng: *Không thấy trên máy* (ẩn sau nút “Hiện n công cụ…”, vẫn cài được) · *Chưa cài* · *Đã cài* · *Cần cập nhật* (trỏ tới script cũ, hoặc Claude Code thiếu MCP/hook) · *Không đọc được cấu hình*. Chi tiết: “MCP: … · Hook: …”, “đang ghim dự án x (ATL_PROJECT)”.
+- **Cài / Cập nhật** mở hộp xem trước (file sẽ đổi, đoạn sẽ ghi, ghi chú) rồi mới ghi. **Gỡ** chỉ xoá mục `agent-timeline` (và hook của Agent Timeline).
+- An toàn: chỉ đụng mục của mình, giữ thứ tự khoá và mọi cấu hình khác (`serde_json` + `preserve_order`); cập nhật giữ biến môi trường người dùng tự thêm và lệnh node họ đã chọn; sao lưu `<file>.agent-timeline.bak` rồi ghi qua file tạm + đổi tên; Claude Code đọc cả hai file trước, một file lỗi thì không ghi file nào. File JSON có chú thích / dấu phẩy thừa (JSONC) hoặc TOML lỗi → trạng thái lỗi, không ghi đè, gợi ý Sao chép cấu hình. `opencode.jsonc` → không hỗ trợ ghi.
+- Hook của Claude Code là của Agent Timeline khi lệnh chứa `agent-timeline-mcp.mjs` và kết thúc bằng ` hook`; cài lại không nhân đôi. Dự án có hook Agent Timeline riêng trong `.claude/settings.json` / `settings.local.json` → cảnh báo “ghi hai lần”.
+- Chỉ Claude Code có hook (tự ghi mọi thao tác); các công cụ khác chỉ có MCP, agent phải tự gọi tool → nhắc thêm Hướng dẫn cho agent vào AGENTS.md.
+- Hook diff của Codex (`~/.codex/hooks.json`, chế độ `codex-hook`) vẫn cài theo từng dự án như trước, mục này không đụng tới.
+- **Lần cuối thấy:** mỗi dòng ghép với `list_agents` theo tên agent (`Integration.agent` = `ATL_AGENT`, không phân biệt hoa thường) và ghi “Lần cuối thấy: x trước” / “đang hoạt động”; đã cài mà chưa có thao tác nào thì “Chưa nhận được thao tác nào”. Công cụ có hook (Claude Code) đã cài mà im lặng ≥ 3 ngày → cảnh báo màu cam, gợi ý chạy `node <script> check` và xem `hook.log`.
 
 ## 5. Giao diện (bám artifact)
 
@@ -289,8 +331,10 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 
 **Cột 2b — khi chọn một dự án:**
 - Dải KPI: tên + trạng thái + đường dẫn · slug | Tiến độ | Phiên hôm nay | Thao tác hôm nay | Tính năng / sửa lỗi | Chưa commit | Hạn (“trễ Nn”).
-- Tab **Timeline agent**: theo ngày, mỗi phiên là một dòng nhóm có thể mở/đóng (nút mũi tên hoặc ←/→; nháy đúp dòng phiên chỉ mở Chi tiết): avatar, “Phiên #id”, agent, chấm đang chạy, “— mục tiêu”, `hh:mm→hh:mm · thời lượng`, “n thao tác”, “✓ hash” (7 ký tự đầu, rê chuột thấy mã đầy đủ) hoặc “chưa commit” (màu cảnh báo). Các phiên đã kết thúc, trừ phiên mới nhất, mặc định thu gọn. Dòng thao tác: Giờ | Loại | Nội dung (· detail mono) | File (tối đa 3, “+n”) | +/−.
+- Tab **Timeline agent**: theo ngày, mỗi phiên là một dòng nhóm có thể mở/đóng (nút mũi tên hoặc ←/→; nháy đúp dòng phiên chỉ mở Chi tiết): avatar, “Phiên #id”, agent, chấm đang chạy, “— mục tiêu”, `hh:mm→hh:mm · thời lượng`, “n thao tác”, “✓ hash” (7 ký tự đầu, rê chuột thấy mã đầy đủ), “↳ hash” nếu thay đổi được commit gộp về sau (§4.5; tooltip ghi mã đầy đủ và phiên đã commit, nếu có) hoặc “chưa commit” (màu cảnh báo). Các phiên đã kết thúc, trừ phiên mới nhất, mặc định thu gọn; hai nút biểu tượng trên thanh tab (trước bộ lọc) **Mở tất cả phiên** / **Thu gọn tất cả phiên**, nút nào không còn tác dụng thì mờ đi; ẩn khi đang lọc/tìm (lúc đó là bảng thao tác phẳng). Dòng thao tác: Giờ | Loại | Nội dung (· detail mono) | File (tối đa 3, “+n”) | +/−.
 - Tab **Theo ngày**: như ở 2a nhưng chỉ của dự án này; màu thanh theo agent.
+- **Lọc theo agent** (chỉ tab Timeline agent, khi không lọc/tìm và dự án có ≥ 2 agent): hàng chip dưới thanh tab, mỗi chip một agent (avatar · tên · số phiên), bấm để ẩn/hiện phiên của agent đó (chip tắt mờ và gạch ngang); nút “Hiện tất cả”. Ẩn hết thì bảng ghi dòng trống. Mở/Thu gọn tất cả chỉ tính các phiên đang hiện.
+- **Mở file trong VS Code:** trong cột File của bảng thao tác, Ctrl+bấm tên file (bấm thường vẫn chọn dòng); trong Chi tiết, nút biểu tượng `</>` cạnh +/− của từng file, mở đúng dòng đầu tiên bị đổi (số dòng mới của hunk đầu `@@ -a,b +c,d @@`, không có diff thì dòng 1). Rust (`editor.rs`): đường dẫn tương đối tính từ thư mục dự án; file không còn → toast lỗi; chạy `code -g file:dòng` (PATH hoặc `%LOCALAPPDATA%\Programs\Microsoft VS Code\bin`), không có thì mở `vscode://file/…:dòng`.
 - Tab **Mốc dự án (n)**: ô tích | Mốc (gạch ngang khi xong) | Hạn | Hoàn thành lúc | Xoá.
 - Tab **File thay đổi**: file | số lần agent sửa trong 7 ngày (thanh ngang tương đối).
 
@@ -301,7 +345,7 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 
 **Cột 3 — Chi tiết (292px, chỉ hiện khi cửa sổ rộng ≥ 1180px):**
 - Đang chọn thao tác: loại, tiêu đề, detail, Thời gian/Agent/Dự án/Phiên, danh sách file +/−.
-- Đang chọn phiên (hoặc phiên của thao tác đang chọn): mục tiêu, Agent/Model/Nhánh/Thời gian/Thao tác/Commit (7 ký tự, tooltip và nút **Sao chép** cho mã đầy đủ), tóm tắt, số đếm theo loại, ô **“mã commit” + nút Gắn commit** nếu phiên chưa commit.
+- Đang chọn phiên (hoặc phiên của thao tác đang chọn): mục tiêu, Agent/Model/Nhánh/Thời gian/Thao tác/Commit (7 ký tự, tooltip và nút **Sao chép** cho mã đầy đủ), tóm tắt, số đếm theo loại, ô **“mã commit” + nút Gắn commit** nếu phiên chưa commit. Phiên commit gộp về sau hiện “↳ hash · commit sau · phiên #n”, có nút Sao chép, không hiện ô gắn commit.
 - Không chọn gì: Mã MCP, Thư mục, Hạn, Mốc hiện tại, mô tả; danh sách mốc `x/y`; Agent tham gia (số phiên · số giờ).
 
 **Hộp thoại:** Dự án mới (Tên*, Thư mục mã nguồn, Hạn, Mô tả → toast “Đã tạo dự án … · mã MCP: slug”), Thêm mốc (Tên*, Ngày cần xong), Xoá dự án (nút đỏ, “Không thể hoàn tác”).
@@ -310,12 +354,13 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 
 - Toolbar: Sao chép cấu hình · Sao chép token · Tạo token mới (toast nhắc cập nhật lại agent) · Làm mới.
 - Nhóm **Máy chủ nhận sự kiện**: Địa chỉ `http://127.0.0.1:{port}/api` + trạng thái; Token (che `abcd••••wxyz`, nút hiện/ẩn); Script MCP (đường dẫn + nút sao chép); công tắc **Lưu nội dung diff**.
-- Nhóm **Cấu hình cho agent**: combobox chọn dự án để điền `ATL_PROJECT`; 4 tab: *Claude Code* (lệnh `check`, `claude mcp add …`, khối `hooks.PostToolUse` cho `.claude/settings.json`), *Cursor* (`.cursor/mcp.json`), *DeepSeek / agent khác* (mcpServers chuẩn), *Hướng dẫn cho agent* (đoạn dán vào AGENTS.md / CLAUDE.md / .cursorrules). Khối code nền tối, chọn được chữ.
+- Nhóm **Cài vào agent** (§4.6): mỗi công cụ một dòng (tên + đường dẫn file cấu hình · trạng thái · nút Cài / Cập nhật / Gỡ / Đọc lại), hộp xem trước trước khi ghi.
+- Nhóm **Cấu hình thủ công** (trước là “Cấu hình cho agent”): combobox chọn dự án để điền `ATL_PROJECT`; 4 tab: *Claude Code* (lệnh `check`, `claude mcp add …`, khối `hooks.PostToolUse` cho `.claude/settings.json`), *Cursor* (`.cursor/mcp.json`), *DeepSeek / agent khác* (mcpServers chuẩn), *Hướng dẫn cho agent* (đoạn dán vào AGENTS.md / CLAUDE.md / .cursorrules). Khối code nền tối, chọn được chữ.
 - Cột phải 360px: **Agent đã kết nối** (avatar, tên, dự án · lần cuối, chấm trạng thái) và bảng **Tool MCP**.
 
 ### 5.5 Màn “Cài đặt”
 
-Giao diện (chủ đề màu) · Dữ liệu (Tự gom phiên: số phút; Cơ sở dữ liệu: đường dẫn) · Thông tin (phiên bản, “Dữ liệu chỉ nằm trên máy này.”).
+Giao diện (chủ đề màu; **Mật độ dòng** Thường/Gọn: lớp `compact` trên `.app` hạ dòng bảng 30→24px, dòng phiên 32→26px, thu đệm danh sách dự án / Gantt / trường cài đặt; lưu `localStorage` `atl.density`) · Hệ thống (**Khởi động cùng Windows**: công tắc, dùng `tauri-plugin-autostart`, ghi khoá Run của người dùng; Windows mở app kèm `--autostart` thì app chỉ nằm ở khay, không hiện cửa sổ; cửa sổ chính để `visible: false` trong `tauri.conf.json` và được hiện trong `setup` khi mở tay) · Dữ liệu (Tự gom phiên: số phút; Cơ sở dữ liệu: đường dẫn) · Thông tin (phiên bản, “Dữ liệu chỉ nằm trên máy này.”).
 *Bổ sung:* sửa cổng, sửa `idle_minutes`, mở thư mục dữ liệu, sao lưu DB.
 
 ### 5.6 Màn hình Live
@@ -336,6 +381,17 @@ Icon app ở khay hệ thống, thêm huy hiệu tròn màu ở góc dưới ph�
 - Tooltip (≤ 120 ký tự): “Agent Timeline” + từng dòng trạng thái (lỗi API, n phiên đang chạy, n phiên im lặng).
 - Bấm trái: mở cửa sổ chính. Menu chuột phải: Mở Agent Timeline · Màn hình Live · Thoát.
 - Cập nhật sau mỗi lần dữ liệu đổi (`timeline:changed`), sau khi đổi cổng / khởi động lại máy chủ, và mỗi 30 giây theo nhịp quét phiên (để phiên chuyển sang “im lặng” mà không cần thao tác mới). Chỉ vẽ lại khi trạng thái đổi.
+
+### 5.8 Bảng lệnh Ctrl+K
+
+`CommandPalette.tsx`, chỉ ở cửa sổ chính. Ctrl+K mở/đóng hộp tìm nổi ở trên giữa. Kết quả chia nhóm, tìm không dấu (“thu gon” khớp “Thu gọn”), ↑/↓ chọn, Enter chạy, Esc đóng:
+- **Lệnh:** đi tới Tất cả dự án / Live / Kết nối MCP / Cài đặt; Tìm thao tác (chuyển ô tìm sang chế độ Thao tác và đặt con trỏ vào); Dự án mới; Mở / Thu gọn tất cả phiên; Xuất báo cáo MD / CSV / JSON (theo phạm vi đang xem: dự án, khoảng ngày, loại, từ khoá); bật/tắt dòng gọn; chủ đề sáng / tối / hệ thống; Làm mới; Màn chào. Lệnh của màn Dự án tự chuyển sang màn đó trước.
+- **Dự án** (tên, slug, đường dẫn), **Phiên** của 14 ngày gần nhất (`list_day_sessions`, mới nhất trước; “#15” tìm theo số), **Thao tác** (FTS `search_events`, gõ ≥ 2 ký tự, chờ 200ms). Ô trống: lệnh + 5 dự án + 5 phiên gần nhất. Tiền tố `>` chỉ lệnh, `#` chỉ phiên, `?` chỉ thao tác.
+- Chọn phiên/thao tác: mở dự án của nó, chọn đúng dòng (tự mở phiên chứa thao tác, cuộn tới) và hiện cột Chi tiết. Lệnh đi qua bus `src/commands.ts` (`CustomEvent "atl:command"`); lựa chọn chờ ở đó cho tới khi màn Dự án của đúng dự án lấy đi, vì đổi dự án sẽ xoá lựa chọn cũ.
+
+### 5.9 Màn chào
+
+`Welcome.tsx`: hộp thoại lần đầu mở cửa sổ chính (chưa có `localStorage` `atl.welcomed`): giới thiệu ngắn, mục **Cài vào agent** (§4.6, công cụ quét được trên máy), công tắc **Khởi động cùng Windows**. “Để sau” hay “Xong” đều không hiện lại; mở lại bằng Ctrl+K → “Màn chào”. Token màu đặt cả trên `body` (lớp `dark` chép từ `.app`) để hộp thoại vẽ ở portal vẫn đúng màu.
 
 ---
 
@@ -365,6 +421,11 @@ Giữ đúng tên và tham số mà UI của artifact gọi:
 | `list_day_sessions` | `projectId?, from, to` (ISO) | phiên có hoạt động trong `[from, to)`, cũ nhất trước: `Session` + `project_name`, `running`; phiên còn mở coi như kéo tới hiện tại |
 | `get_activity_days` | `projectId?, from` (ISO) | `[{day: "YYYY-MM-DD", count}]` theo giờ máy, chỉ ngày có thao tác |
 | `open_live_window` | — | mở hoặc đưa lên trước cửa sổ “Màn hình Live” |
+| `list_integrations` | — | `Integration[]` `{id, name, agent, config_path, state, detail, warning, hooks}` (§4.6) |
+| `preview_integration` | `id` | `{files, snippet, notes}` |
+| `install_integration` / `uninstall_integration` | `id` | `Integration` sau khi ghi |
+| `get_autostart` / `set_autostart` | — / `enabled` | khởi động cùng Windows |
+| `open_in_editor` | `projectId, path, line?` | mở file trong VS Code đúng dòng (§5.3); lỗi nếu file không còn |
 | `export_timeline` | `scope{query?, projectId?, sessionId?, from?, to?, kinds?, file?}, format: md\|csv\|json` | đường dẫn đã lưu qua hộp thoại hệ điều hành, hoặc `null` nếu huỷ |
 
 Kiểu dữ liệu dùng chung: Rust struct `#[derive(Serialize)] #[serde(rename_all="snake_case")]` và TS interface trong `src/types.ts` (viết tay; có thể sinh bằng `ts-rs` sau).
@@ -378,7 +439,7 @@ Artifact chưa có phần này, nhưng đây là phần cốt lõi của nhu c�
 2. **Lọc khoảng ngày** (Hôm nay / 7 ngày / 30 ngày / tuỳ chọn) bên cạnh menu lọc loại.
 3. **Xuất**: nút “Xuất…” trên toolbar → Markdown (báo cáo theo ngày → phiên → thao tác, kèm commit), CSV (mỗi dòng một thao tác), JSON (dữ liệu thô). Dùng `tauri-plugin-dialog` để chọn nơi lưu.
 4. **Lịch sử file**: bấm một file ở cột Chi tiết → danh sách mọi thao tác từng chạm vào file đó.
-5. **Tự phát hiện commit**: khi kết thúc phiên mà không có `commit_hash`, Rust chạy `git log -1 --since=<started_at> --format=%h` trong `project.path` để gợi ý hash.
+5. **Tự phát hiện commit**: khi kết thúc phiên mà không có `commit_hash`, Rust chạy `git log -1 --since=<started_at> --format=%h` trong `project.path` để gợi ý hash. Ngoài ra app tự dò phiên đã được commit gộp về sau (§4.5).
 
 ---
 

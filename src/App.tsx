@@ -11,13 +11,15 @@ import {
   type Theme,
 } from "@fluentui/react-components";
 import { api, isTauri, onChanged } from "./api";
-import { AppContext, type AppCtx, type Route, type ThemeMode, type ToastIntent } from "./context";
+import { AppContext, type AppCtx, type Density, type Route, type ThemeMode, type ToastIntent } from "./context";
 import type { Milestone, Project, Settings, Stats } from "./types";
 import { Rail, StatusBar, TitleBar } from "./components/Chrome";
 import { ProjectsView } from "./views/projects/ProjectsView";
 import { McpView } from "./views/McpView";
 import { SettingsView } from "./views/SettingsView";
 import { LiveView } from "./views/LiveView";
+import { Welcome } from "./views/Welcome";
+import { CommandPalette } from "./components/CommandPalette";
 
 const FONT = `"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif`;
 const tune = (t: Theme): Theme => ({ ...t, fontFamilyBase: FONT, fontSizeBase300: "13px", fontSizeBase200: "12px" });
@@ -32,9 +34,18 @@ const savedTheme = (): ThemeMode => {
   }
 };
 
+const savedDensity = (): Density => {
+  try {
+    return localStorage.getItem("atl.density") === "compact" ? "compact" : "normal";
+  } catch {
+    return "normal";
+  }
+};
+
 /** `live`: cửa sổ "Màn hình Live" riêng, chỉ vẽ màn Live (không rail, không thanh tiêu đề tự vẽ). */
 export default function App({ live = false }: { live?: boolean }) {
   const [themeMode, setThemeModeState] = useState<ThemeMode>(savedTheme);
+  const [density, setDensityState] = useState<Density>(savedDensity);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [route, go] = useState<Route>({ view: "projects", projectId: null });
   const [rev, setRev] = useState(0);
@@ -81,6 +92,10 @@ export default function App({ live = false }: { live?: boolean }) {
   }, [rev]);
 
   const dark = themeMode === "dark" || (themeMode === "system" && systemDark);
+  // Token màu cũng đặt trên body cho hộp thoại (portal nằm ngoài .app).
+  useEffect(() => {
+    document.body.classList.toggle("dark", dark);
+  }, [dark]);
 
   const notify = useCallback(
     (msg: string, intent: ToastIntent = "info") =>
@@ -156,8 +171,17 @@ export default function App({ live = false }: { live?: boolean }) {
           /* bỏ qua */
         }
       },
+      density,
+      setDensity: (d) => {
+        setDensityState(d);
+        try {
+          localStorage.setItem("atl.density", d);
+        } catch {
+          /* bỏ qua */
+        }
+      },
     }),
-    [route, rev, notify, act, deleteMilestone, pendingDeletion, undoMilestoneDeletion, themeMode],
+    [route, rev, notify, act, deleteMilestone, pendingDeletion, undoMilestoneDeletion, themeMode, density],
   );
 
   const projectName =
@@ -174,7 +198,7 @@ export default function App({ live = false }: { live?: boolean }) {
   return (
     <FluentProvider theme={dark ? DARK : LIGHT} style={{ height: "100%", background: "transparent" }}>
       <AppContext.Provider value={ctx}>
-        <div className={"app" + (dark ? " dark" : "") + (live ? " live-window" : mica ? " mica" : isTauri ? "" : " fake-mica")}>
+        <div className={"app" + (dark ? " dark" : "") + (density === "compact" ? " compact" : "") + (live ? " live-window" : mica ? " mica" : isTauri ? "" : " fake-mica")}>
           {live ? (
             <LiveView standalone />
           ) : (
@@ -188,6 +212,8 @@ export default function App({ live = false }: { live?: boolean }) {
                 {route.view === "settings" && <SettingsView />}
               </div>
               <StatusBar stats={stats} settings={settings} />
+              <Welcome />
+              <CommandPalette />
             </>
           )}
         </div>

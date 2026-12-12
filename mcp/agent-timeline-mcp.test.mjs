@@ -116,6 +116,19 @@ test("MCP: initialize, tools/list, notification", async () => {
 
 const callTool = (mcp, name, args) => mcp.handle({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } });
 
+test("MCP cài chung cho mọi dự án: agent báo cwd qua start_session", async () => {
+  const mcp = createMcp({ cwd: homedir(), agent: "Codex" });
+  const refused = await callTool(mcp, "log_event", { kind: "note", title: "x" });
+  assert.match(refused.result.content[0].text, /Truyền cwd/);
+  const relative = await callTool(mcp, "start_session", { goal: "Việc", cwd: "relative\\dir" });
+  assert.match(relative.result.content[0].text, /Truyền cwd/, "bỏ qua đường dẫn tương đối");
+  await callTool(mcp, "start_session", { goal: "Việc", branch: "main", cwd: "D:\\code\\shop" });
+  assert.equal(last().body.cwd, "D:\\code\\shop");
+  await callTool(mcp, "end_session", { summary: "Xong" });
+  await callTool(mcp, "log_event", { kind: "note", title: "Sau đó" });
+  assert.equal(last().body.cwd, "D:\\code\\shop", "nhớ thư mục cho các lần gọi sau");
+});
+
 test("MCP: phiên đi qua start → log → end", async () => {
   const mcp = createMcp({ cwd: "D:\\code\\demo", agent: "Cursor", project: "demo" });
   const start = await callTool(mcp, "start_session", { goal: "Ký HMAC", branch: "main" });

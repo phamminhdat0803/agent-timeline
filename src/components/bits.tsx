@@ -10,6 +10,9 @@ import {
   Tooltip,
 } from "@fluentui/react-components";
 import { FilterRegular } from "@fluentui/react-icons";
+import { Fragment } from "react";
+import { api } from "../api";
+import { useApp } from "../context";
 import type { FileChange, Kind } from "../types";
 import { KIND_ORDER, KINDS, agentColor, fileName, initials } from "../format";
 
@@ -47,11 +50,45 @@ export function KindChip({ kind, count }: { kind: Kind; count?: number }) {
   );
 }
 
-export function FileList({ files, max = 3 }: { files: FileChange[]; max?: number }) {
+/** Mở file trong VS Code; báo lỗi bằng toast (file đã xoá, dự án chưa có thư mục…). */
+export function useOpenInEditor() {
+  const { notify } = useApp();
+  return async (projectId: number, path: string, line?: number) => {
+    try {
+      await api.openInEditor(projectId, path, line);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), "error");
+    }
+  };
+}
+
+/**
+ * Tên các file của một thao tác. Có `projectId` thì Ctrl+bấm vào tên file để mở trong VS Code
+ * (bấm thường vẫn chọn dòng như cũ).
+ */
+export function FileList({ files, max = 3, projectId }: { files: FileChange[]; max?: number; projectId?: number }) {
+  const open = useOpenInEditor();
   if (!files.length) return <span className="muted">—</span>;
+  const shown = files.slice(0, max);
   return (
     <span className="mono">
-      {files.slice(0, max).map((f) => fileName(f.path)).join(", ")}
+      {shown.map((f, i) => (
+        <Fragment key={`${f.path}:${i}`}>
+          {i > 0 && ", "}
+          {projectId === undefined ? (
+            fileName(f.path)
+          ) : (
+            <span className="file-open" title={`${f.path}\nCtrl+bấm để mở trong VS Code`}
+              onClick={(e) => {
+                if (!(e.ctrlKey || e.metaKey)) return;
+                e.stopPropagation();
+                void open(projectId, f.path);
+              }}>
+              {fileName(f.path)}
+            </span>
+          )}
+        </Fragment>
+      ))}
       {files.length > max && <span className="muted"> +{files.length - max}</span>}
     </span>
   );

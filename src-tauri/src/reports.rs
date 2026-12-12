@@ -91,7 +91,7 @@ struct ReportEvent<'a> {
 pub fn export(conn: &Connection, scope: &ReportScope, format: ExportFormat) -> Result<String> {
     let events = search(conn, scope, None)?;
     let mut commits = HashMap::new();
-    let mut stmt = conn.prepare_cached("SELECT commit_hash FROM sessions WHERE id = ?1")?;
+    let mut stmt = conn.prepare_cached("SELECT COALESCE(commit_hash, later_commit) FROM sessions WHERE id = ?1")?;
     for event in &events {
         if let std::collections::hash_map::Entry::Vacant(entry) = commits.entry(event.session_id) {
             entry.insert(stmt.query_row(params![event.session_id], |row| row.get::<_, Option<String>>(0))?);

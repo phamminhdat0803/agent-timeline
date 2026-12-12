@@ -72,7 +72,7 @@ fn fill_derived(conn: &Connection, p: &mut Project, threshold: &str) -> Result<(
         "SELECT COUNT(DISTINCT f.path) FROM event_files f
          JOIN events e ON e.id = f.event_id
          JOIN sessions s ON s.id = e.session_id
-         WHERE e.project_id = ?1 AND s.commit_hash IS NULL",
+         WHERE e.project_id = ?1 AND s.commit_hash IS NULL AND s.later_commit IS NULL",
         [p.id],
         |r| r.get(0),
     )?;
@@ -176,8 +176,11 @@ pub fn list_events(conn: &Connection, limit: i64, project_id: Option<i64>) -> Re
 
 /// Cột của phiên theo thứ tự `session_row` đọc (alias `s`).
 const SESSION_COLS: &str = "s.id, s.project_id, s.agent, s.model, s.branch, s.goal, s.summary, s.started_at, \
-     s.last_activity_at, s.ended_at, s.commit_hash, s.suggested_commit";
-const SESSION_COL_COUNT: usize = 12;
+     s.last_activity_at, s.ended_at, s.commit_hash, s.suggested_commit, s.later_commit, \
+     (SELECT s2.id FROM sessions s2 WHERE s.later_commit IS NOT NULL AND s2.project_id = s.project_id \
+        AND s2.id <> s.id AND length(s2.commit_hash) >= 7 \
+        AND lower(substr(s.later_commit, 1, length(s2.commit_hash))) = lower(s2.commit_hash) ORDER BY s2.id LIMIT 1)";
+const SESSION_COL_COUNT: usize = 14;
 
 fn session_row(r: &Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -193,6 +196,8 @@ fn session_row(r: &Row) -> rusqlite::Result<Session> {
         ended_at: r.get(9)?,
         commit_hash: r.get(10)?,
         suggested_commit: r.get(11)?,
+        later_commit: r.get(12)?,
+        later_commit_session: r.get(13)?,
         event_count: 0,
         file_count: 0,
         kinds: BTreeMap::new(),
@@ -358,7 +363,7 @@ pub fn stats(conn: &Connection, now: DateTime<Utc>, threshold: &str) -> Result<S
         uncommitted_files: one(
             "SELECT COUNT(*) FROM (SELECT DISTINCT e.project_id, f.path FROM event_files f
                JOIN events e ON e.id = f.event_id JOIN sessions s ON s.id = e.session_id
-               WHERE s.commit_hash IS NULL)",
+               WHERE s.commit_hash IS NULL AND s.later_commit IS NULL)",
             &[],
         )?,
     })

@@ -66,6 +66,10 @@ export interface Session {
   ended_at: string | null;
   commit_hash: string | null;
   suggested_commit: string | null;
+  /** Commit đã gộp thay đổi của phiên về sau (app tự dò từ git). */
+  later_commit: string | null;
+  /** Phiên đã báo commit đó, nếu có. */
+  later_commit_session: number | null;
   event_count: number;
   file_count: number;
   kinds: Partial<Record<Kind, number>>;
@@ -149,4 +153,24 @@ export interface ProjectUpdate {
 export interface FileDiff extends FileChange {
   /** Chỉ có khi lúc ghi đang bật "Lưu nội dung diff". */
   diff: string | null;
+}
+
+/** Một công cụ agent trong mục "Cài vào agent" (SPEC §4.6). */
+export interface Integration {
+  id: string;
+  name: string;
+  /** Tên agent trên timeline (ATL_AGENT). */
+  agent: string;
+  config_path: string;
+  state: "absent" | "missing" | "installed" | "outdated" | "error";
+  detail: string | null;
+  warning: string | null;
+  /** Ghi tự động bằng hook (Claude Code) hay chỉ MCP. */
+  hooks: boolean;
+}
+
+export interface IntegrationPreview {
+  files: string[];
+  snippet: string;
+  notes: string[];
 }

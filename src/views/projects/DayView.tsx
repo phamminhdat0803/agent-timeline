@@ -5,7 +5,7 @@ import { Button, Tooltip } from "@fluentui/react-components";
 import { ChevronLeftRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { api } from "../../api";
 import { useData } from "../../context";
-import { KINDS, agentColor, dayLabel, duration, hhmm, localDay } from "../../format";
+import { KINDS, agentColor, dayLabel, duration, hhmm, localDay, shortHash } from "../../format";
 import type { DaySession, EventRow } from "../../types";
 import { AgentChip, LiveDot } from "../../components/bits";
 import type { SelectFn, Selection } from "./shared";
@@ -299,7 +299,7 @@ function Lane({ lane, pct, ticks, nowPct, projectMode, sel, pickSession, pickEve
                 `Phiên #${s.id} · ${s.agent} · ${s.project_name}`,
                 `${hhmm(s.started_at)} → ${s.running ? "đang chạy" : hhmm(s.ended_at ?? s.last_activity_at)} (${duration(s.started_at, s.ended_at ?? s.last_activity_at)})`,
                 s.goal ? `Mục tiêu: ${s.goal}` : "",
-                `${s.event_count} thao tác${s.commit_hash ? "" : s.file_count ? " · chưa commit" : ""}`,
+                `${s.event_count} thao tác${s.commit_hash ? "" : s.later_commit ? ` · commit sau ${shortHash(s.later_commit)}` : s.file_count ? " · chưa commit" : ""}`,
               ].filter(Boolean).join("\n")}
               onClick={() => pickSession(s)}
               onDoubleClick={() => pickSession(s, true)}

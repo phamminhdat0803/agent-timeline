@@ -47,7 +47,8 @@ import { WorkspacePanel, useWorkspacePanels } from "../../components/WorkspacePa
 import { AllProjects } from "./AllProjects";
 import { ProjectDetailView } from "./ProjectDetail";
 import { DetailPane } from "./DetailPane";
-import { DateFilter, ExportMenu, dateBounds, rangeInvalid, type DateRange } from "./ReportControls";
+import { DateFilter, ExportMenu, dateBounds, rangeInvalid, useExporter, type DateRange } from "./ReportControls";
+import { takeSelection, useCommand, useSelectionRequests } from "../../commands";
 import { FILTERS, projectLook, type FilterKey, type OverviewTab, type SelectFn, type Selection } from "./shared";
 
 type DialogKind = null | "new" | "edit" | "milestone" | "delete";
@@ -67,7 +68,14 @@ export function ProjectsView({ projectId }: { projectId: number | null }) {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [editing, setEditing] = useState<Milestone | null>(null);
 
-  useEffect(() => { setSel(null); panels.closeOverlay(); }, [projectId]);
+  // Đổi dự án thì bỏ lựa chọn cũ, trừ khi bảng lệnh Ctrl+K vừa yêu cầu chọn một dòng của dự án mới.
+  useEffect(() => {
+    const requested = takeSelection(projectId);
+    setSel(requested);
+    panels.closeOverlay();
+    if (requested && !panels.right.open) panels.right.show();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
   // Selection vẫn giữ khi cột Chi tiết ẩn: mở lại bằng toolbar là thấy ngay dòng đang chọn.
   const select: SelectFn = (value, { reveal = false } = {}) => {
     setSel(value);
@@ -87,6 +95,18 @@ export function ProjectsView({ projectId }: { projectId: number | null }) {
     ...dateBounds(range),
   };
   const invalidRange = rangeInvalid(range);
+  const exporter = useExporter();
+
+  // Lệnh từ bảng lệnh Ctrl+K (SPEC §5.8).
+  useSelectionRequests(projectId, (value) => select(value, { reveal: true }));
+  useCommand("new-project", () => setDialog("new"));
+  useCommand("focus-search", () => {
+    setSearchMode("events");
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".workspace-search input")?.focus());
+  });
+  useCommand("export-md", () => { if (!invalidRange) void exporter(scope, "md"); });
+  useCommand("export-csv", () => { if (!invalidRange) void exporter(scope, "csv"); });
+  useCommand("export-json", () => { if (!invalidRange) void exporter(scope, "json"); });
   const filters = <><DateFilter value={range} onChange={setRange} /><KindFilter kinds={kinds} setKinds={setKinds} /></>;
 
   const list = (projects.data ?? [])

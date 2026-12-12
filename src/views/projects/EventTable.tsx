@@ -62,7 +62,7 @@ export function EventTable({ scope, sel, setSel, invalid = false }: {
                 {!scope.projectId && <td className="event-project" title={e.project_name}>{e.project_name}</td>}
                 <td className="event-kind"><KindChip kind={e.kind} /></td>
                 <td className="seltext event-title" title={e.title}><span className="event-title-text">{e.title}</span></td>
-                <td className="event-files"><FileList files={e.files} /></td>
+                <td className="event-files"><FileList files={e.files} projectId={e.project_id} /></td>
                 <td className="r"><DiffCount files={e.files} /></td>
               </tr>
             </Fragment>

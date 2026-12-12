@@ -16,7 +16,7 @@
 import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { basename, dirname, join, parse, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -236,6 +236,9 @@ const fileSchema = {
   required: ["path"],
 };
 
+const CWD_HINT =
+  "Đường dẫn tuyệt đối tới thư mục gốc dự án đang làm. Nên truyền: cấu hình MCP dùng chung cho mọi dự án không biết agent đang ở thư mục nào.";
+
 export const TOOLS = [
   {
     name: "start_session",
@@ -247,6 +250,7 @@ export const TOOLS = [
         goal: { type: "string", description: "Mục tiêu nhiệm vụ, một câu ngắn" },
         model: { type: "string", description: "Tên model đang dùng" },
         branch: { type: "string", description: "Nhánh git (bỏ trống thì tự đọc)" },
+        cwd: { type: "string", description: CWD_HINT },
       },
       required: ["goal"],
     },
@@ -287,6 +291,7 @@ export const TOOLS = [
         title: { type: "string", description: "Tên mốc" },
         due_date: { type: "string", description: "Hạn, dạng YYYY-MM-DD" },
         done: { type: "boolean", description: "Đã hoàn thành" },
+        cwd: { type: "string", description: CWD_HINT },
       },
       required: ["title"],
     },
@@ -296,7 +301,10 @@ export const TOOLS = [
     description: "Xem các phiên gần nhất trên dự án này (lần trước đã làm gì). Chỉ đọc.",
     inputSchema: {
       type: "object",
-      properties: { limit: { type: "integer", minimum: 1, maximum: 20, description: "Số phiên, mặc định 3" } },
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: 20, description: "Số phiên, mặc định 3" },
+        cwd: { type: "string", description: CWD_HINT },
+      },
     },
     annotations: { readOnlyHint: true },
   },
@@ -310,26 +318,32 @@ const hhmm = (iso) => {
 /** Trạng thái của một tiến trình MCP: phiên hiện tại và nơi làm việc. */
 export function createMcp({ cwd = env("ATL_CWD") ?? process.cwd(), agent = env("ATL_AGENT") ?? "Agent", project = env("ATL_PROJECT") } = {}) {
   let sessionId = null;
+  // Thư mục dự án agent báo qua tham số `cwd` (start_session…); dùng cho các lần gọi sau.
+  let workspace = null;
 
-  const where = () => {
-    if (project) return { project, cwd };
-    if (isUnsafeCwd(cwd)) {
+  const where = (a = {}) => {
+    const given = typeof a.cwd === "string" && a.cwd.trim() && isAbsolute(a.cwd.trim()) ? resolve(a.cwd.trim()) : null;
+    if (given && !isUnsafeCwd(given)) workspace = given;
+    const dir = workspace ?? cwd;
+    if (project) return { project, cwd: dir };
+    if (isUnsafeCwd(dir)) {
       throw new ApiError(
         400,
-        `Không biết dự án: thư mục làm việc là ${cwd}. Đặt ATL_PROJECT=<mã dự án> trong cấu hình MCP (xem màn Kết nối MCP).`,
+        `Không biết dự án: thư mục làm việc là ${dir}. Truyền cwd = thư mục gốc dự án khi gọi start_session, hoặc đặt ATL_PROJECT=<mã dự án> trong cấu hình MCP.`,
       );
     }
-    return { cwd };
+    return { cwd: dir };
   };
 
   const tools = {
     async start_session(a) {
+      const w = where(a);
       const r = await api("POST", "/sessions/start", {
-        ...where(),
+        ...w,
         agent,
         goal: a.goal,
         model: a.model,
-        branch: a.branch ?? gitBranch(cwd),
+        branch: a.branch ?? gitBranch(w.cwd),
       });
       sessionId = r.session_id;
       return `Đã mở phiên #${r.session_id} trên dự án ${r.project_slug}.`;
@@ -355,11 +369,11 @@ export function createMcp({ cwd = env("ATL_CWD") ?? process.cwd(), agent = env("
       return `Đã kết thúc phiên #${r.session_id}.`;
     },
     async add_milestone(a) {
-      const r = await api("POST", "/milestones", { ...where(), title: a.title, due_date: a.due_date, done: a.done });
+      const r = await api("POST", "/milestones", { ...where(a), title: a.title, due_date: a.due_date, done: a.done });
       return `Đã lưu mốc #${r.milestone_id}${a.done ? " (xong)" : ""}.`;
     },
     async get_timeline(a) {
-      const w = where();
+      const w = where(a);
       const q = new URLSearchParams({ limit: String(Math.min(Math.max(a.limit ?? 3, 1), 20)) });
       if (w.project) q.set("project", w.project);
       else q.set("cwd", w.cwd);

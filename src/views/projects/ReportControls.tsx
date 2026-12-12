@@ -50,12 +50,18 @@ export function DateFilter({ value, onChange }: { value: DateRange; onChange: (v
 
 const FORMATS: Record<ExportFormat, string> = { md: "Markdown (.md)", csv: "CSV (.csv)", json: "JSON (.json)" };
 
-export function ExportMenu({ scope, disabled, toolbar = false }: { scope: ReportScope; disabled: boolean; toolbar?: boolean }) {
+/** Xuất báo cáo ra file (hộp thoại Lưu). Dùng chung cho menu Xuất… và bảng lệnh Ctrl+K. */
+export function useExporter() {
   const { act, notify } = useApp();
-  const save = (format: ExportFormat) => act(async () => {
+  return (scope: ReportScope, format: ExportFormat) => act(async () => {
     const file = await api.exportTimeline(scope, format);
     if (file) notify(`Đã lưu ${file.split(/[\\/]/).pop()}`, "success");
   });
+}
+
+export function ExportMenu({ scope, disabled, toolbar = false }: { scope: ReportScope; disabled: boolean; toolbar?: boolean }) {
+  const exporter = useExporter();
+  const save = (format: ExportFormat) => exporter(scope, format);
   return (
     <Menu>
       <MenuTrigger disableButtonEnhancement>
