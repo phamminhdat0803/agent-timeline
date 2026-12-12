@@ -159,11 +159,14 @@ input, textarea, .seltext { -webkit-user-select: text; user-select: text; }
 
 /* ---------- Dải KPI ---------- */
 .strip-scroll { flex: none; }
+/* Radix bọc nội dung bằng display:table (rộng theo nội dung) → dải KPI cuộn ngang thay vì co ô tên lại. */
+.strip-scroll [data-slot="scroll-area-viewport"] > div { display: block !important; }
 .strip { display: flex; align-items: stretch; min-width: 100%; border-bottom: 1px solid var(--line); }
 .strip .who {
   flex: 1 1 220px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  min-width: 0; padding: 8px 14px;
+  min-width: 120px; padding: 8px 14px;
 }
+.strip .who > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kv {
   flex: none; display: flex; flex-direction: column; justify-content: center; padding: 6px 12px;
   white-space: nowrap; border-left: 1px solid var(--line);
@@ -402,11 +405,11 @@ table.grid { display: table; width: 100%; border-collapse: separate; border-spac
 }
 .flash td { animation: flash 1.8s ease-out; }
 @keyframes flash { 0% { background: #0f6cbd29; } }
-@media (max-width: 1360px) { .kv.opt { display: none; } }
+/* Dải KPI luôn một hàng: hẹp dần thì ẩn ô phụ, rồi thu padding; chỉ khi vẫn không đủ mới cuộn ngang. */
+@container timeline (max-width: 780px) { .kv.opt { display: none; } }
 @container timeline (max-width: 760px) {
-  .strip { flex-wrap: wrap; }
-  .strip .who { flex: 1 0 100%; }
-  .strip .kv { flex: 1; }
+  .strip .who { flex-basis: 140px; padding: 6px 10px; }
+  .strip .kv { padding: 6px 8px; }
 }
 @container timeline (max-width: 800px) {
   .event-grid th.event-kind { width: 32px !important; font-size: 0; }

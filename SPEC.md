@@ -281,7 +281,7 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 3. thanh tiến độ 3px · `%` · `●n` file chưa commit · tối đa 3 avatar agent
 
 **Cột 2a — khi chọn “Tất cả dự án”:**
-- Dải KPI: Dự án · Thao tác hôm nay · Phiên hôm nay · Đang chạy · File chưa commit (màu cảnh báo khi > 0). Dưới 1360px thì ẩn các ô `.opt`.
+- Dải KPI: Dự án · Thao tác hôm nay · Phiên hôm nay · Đang chạy · File chưa commit (màu cảnh báo khi > 0). Vùng giữa ≤ 780px thì ẩn các ô `.opt`; dải luôn một hàng (xem §9, bố cục cửa sổ hẹp).
 - Tab **Hoạt động**: bảng Giờ | Agent | Dự án | Loại | Nội dung | File | +/−; có dòng phân cách theo ngày (“Hôm nay · 11/12”, “Hôm qua · …”, “Thứ … · …”); dòng mới nháy nền 1,8 giây; chọn dòng theo quy tắc mở Chi tiết ở §9 (bố cục cửa sổ hẹp), nút “Mở dự án” trong Chi tiết của thao tác đưa tới dự án của nó; menu lọc theo loại.
 - Tab **Theo ngày**: heatmap và swimlane (xem bên dưới), cho mọi dự án; màu thanh theo dự án.
 - Tab **Timeline dự án** (Gantt): 8 cột tuần, bắt đầu từ thứ Hai của 2 tuần trước; thanh đi từ `created_at` đến `deadline` (không có hạn thì đến hôm nay); màu theo trạng thái; nhãn “{mốc hiện tại} · {hạn}”; vạch “hôm nay” màu `#CA5010`.
@@ -455,6 +455,7 @@ Chi tiết đã chốt khi làm (bố cục cửa sổ hẹp):
 - Chọn dòng thao tác/phiên (timeline dự án, tab Hoạt động, kết quả lọc): khi Chi tiết đang hiện, bấm một lần là đổi nội dung ngay. Khi Chi tiết đã ẩn (dock thu gọn hoặc overlay đóng), bấm một lần chỉ chọn và tô sáng dòng, không mở lại cột; nháy đúp hoặc Enter/Space thì chọn và mở Chi tiết. Selection giữ nguyên khi cột ẩn, mở lại bằng toolbar là thấy ngay dòng đang chọn.
 - Hai sidebar kéo đổi độ rộng được: trái 200–420px, phải 260–520px, giới hạn thêm theo chỗ còn lại của timeline. Kéo dưới độ rộng tối thiểu thì snap về 0 ngay khi còn giữ chuột; kéo ngược phải vượt thêm 24px để mở lại, tránh nhấp nháy ở ranh giới. Nút mở lại giữ độ rộng trước khi thu gọn.
 - Tay nắm hỗ trợ ←/→ (16px), Shift+←/→ (48px), Home thu gọn, End mở lại, Enter/Space bật/tắt; Escape huỷ lượt kéo. Pointer cancel, mất capture hoặc cửa sổ mất focus phải dọn trạng thái kéo. Độ rộng và lựa chọn thu gọn lưu trên máy, riêng cho màn dự án và MCP.
+- Dải KPI (tên dự án + các ô số) luôn một hàng, co theo độ rộng vùng giữa chứ không theo cửa sổ. Vùng giữa ≤ 780px thì ẩn các ô phụ (`opt`). ≤ 760px thì thu padding. Tên và đường dẫn co lại có dấu "…" (tối thiểu 120px). Chỉ khi vẫn không đủ chỗ mới cuộn ngang, không bao giờ xuống dòng.
 - Chi tiết giữ nguyên selection và diff đang mở khi đổi giữa dock/overlay. Timeline ưu tiên nội dung bằng cách thu gọn nhãn loại và dùng tối đa hai dòng ở vùng hẹp. Gantt dùng ScrollArea hai chiều, cố định cột tên dự án khi cuộn ngang.
 
 ---
