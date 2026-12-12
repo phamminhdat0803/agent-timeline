@@ -510,3 +510,12 @@ table.grid { display: table; width: 100%; border-collapse: separate; border-spac
 .palette-hint { max-width: 45%; font-size: 12px; }
 .palette-foot { display: flex; gap: 14px; padding: 6px 14px; border-top: 1px solid var(--line); font-size: 11px; }
 .palette-foot kbd { margin-right: 2px; }
+
+/* ---------- Báo cáo standup (SPEC §5.10) ---------- */
+.standup-text {
+  width: 100%; min-height: 280px; max-height: 52vh; resize: vertical; box-sizing: border-box;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; outline: none;
+  background: var(--pane-solid); color: var(--colorNeutralForeground1);
+  font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; white-space: pre-wrap;
+}
+.standup-text:focus-visible { border-color: var(--accent); }

@@ -10,7 +10,8 @@ export type CommandId =
   | "export-md"
   | "export-csv"
   | "export-json"
-  | "welcome";
+  | "welcome"
+  | "standup";
 
 const EVENT = "atl:command";
 

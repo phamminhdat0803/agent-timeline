@@ -18,8 +18,7 @@ import type {
   ProjectUpdate,
   ReportScope,
   Settings,
-  Stats,
-} from "./types";
+  Stats, SettingFlag } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -68,6 +67,7 @@ export const api = {
   setAutostart: (enabled: boolean) => call<void>("set_autostart", { enabled }),
   regenerateToken: () => call<void>("regenerate_token"),
   setStoreDiff: (value: boolean) => call<void>("set_store_diff", { value }),
+  setFlag: (key: SettingFlag, value: boolean) => call<void>("set_flag", { key, value }),
   setPort: (port: number) => call<void>("set_port", { port }),
   setIdleMinutes: (minutes: number) => call<void>("set_idle_minutes", { minutes }),
   restartServer: () => call<void>("restart_server"),
@@ -134,6 +134,21 @@ export function onChanged(cb: () => void): () => void {
   return () => {
     disposed = true;
     window.clearTimeout(timer);
+    unsub?.();
+  };
+}
+
+/** Người dùng bấm thông báo Windows của một phiên (SPEC §5.7). Trả về hàm huỷ đăng ký. */
+export function onOpenSession(cb: (projectId: number, sessionId: number) => void): () => void {
+  if (!isTauri) return () => {};
+  let disposed = false;
+  let unsub: (() => void) | undefined;
+  import("@tauri-apps/api/event").then(({ listen }) =>
+    listen<{ project_id: number; session_id: number }>("atl:open-session", (e) => cb(e.payload.project_id, e.payload.session_id))
+      .then((u) => (disposed ? u() : (unsub = u))),
+  );
+  return () => {
+    disposed = true;
     unsub?.();
   };
 }

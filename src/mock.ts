@@ -69,6 +69,9 @@ const db = {
     token: "",
     store_diff: false,
     idle_minutes: 20,
+    close_to_tray: true,
+    notify_waiting: true,
+    notify_done: true,
   },
   seq: { project: 0, session: 0, event: 0, milestone: 0 },
 };
@@ -560,6 +563,9 @@ function settings(): Settings {
     store_diff: db.settings.store_diff,
     idle_minutes: db.settings.idle_minutes,
     db_path: "C:\\Users\\ban\\AppData\\Roaming\\agent-timeline\\timeline.db",
+    close_to_tray: db.settings.close_to_tray,
+    notify_waiting: db.settings.notify_waiting,
+    notify_done: db.settings.notify_done,
   };
 }
 
@@ -754,6 +760,9 @@ const handlers: Record<string, (a: Args) => unknown> = {
   },
   set_store_diff: (a) => {
     db.settings.store_diff = a.value as boolean;
+  },
+  set_flag: (a) => {
+    (db.settings as Record<string, unknown>)[a.key as string] = a.value as boolean;
   },
   set_port: (a) => {
     db.settings.port = a.port as number;

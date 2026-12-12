@@ -132,7 +132,14 @@ export interface Settings {
   store_diff: boolean;
   idle_minutes: number;
   db_path: string;
+  /** Bấm X thì ẩn xuống khay thay vì thoát. */
+  close_to_tray: boolean;
+  /** Thông báo Windows khi agent im lặng ≥ 3 phút / khi phiên kết thúc. */
+  notify_waiting: boolean;
+  notify_done: boolean;
 }
+
+export type SettingFlag = "close_to_tray" | "notify_waiting" | "notify_done";
 
 export interface NewProjectInput {
   name: string;

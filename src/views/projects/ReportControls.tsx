@@ -1,4 +1,5 @@
-import { Button, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, Tooltip } from "@fluentui/react-components";
+import { Button, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, Tooltip } from "@fluentui/react-components";
+import { runCommand } from "../../commands";
 import { ArrowDownloadRegular } from "@fluentui/react-icons";
 import { api } from "../../api";
 import { useApp } from "../../context";
@@ -76,6 +77,8 @@ export function ExportMenu({ scope, disabled, toolbar = false }: { scope: Report
           {Object.entries(FORMATS).map(([format, label]) => (
             <MenuItem key={format} onClick={() => void save(format as ExportFormat)}>{label}</MenuItem>
           ))}
+          <MenuDivider />
+          <MenuItem onClick={() => runCommand("standup")}>Báo cáo standup (sao chép)…</MenuItem>
         </MenuList>
       </MenuPopover>
     </Menu>

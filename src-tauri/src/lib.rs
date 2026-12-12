@@ -8,6 +8,7 @@
 mod commands;
 mod db;
 mod editor;
+mod notify;
 mod error;
 mod git_commit;
 mod ingest;
@@ -55,6 +56,7 @@ const AUTOSTART_ARG: &str = "--autostart";
 fn emit_changed(app: &AppHandle, project_id: Option<i64>) {
     let _ = app.emit(CHANGED_EVENT, serde_json::json!({ "project_id": project_id }));
     tray::refresh(app);
+    notify::check(app);
 }
 
 /// Mỗi 30 giây đóng các phiên agent đã im lặng quá lâu, để chấm "đang chạy" tự tắt mà không cần bấm làm mới,
@@ -91,6 +93,7 @@ async fn sweep_loop(app: AppHandle) {
             emit_changed(&app, None);
         } else {
             tray::refresh(&app);
+            notify::check(&app);
         }
     }
 }
@@ -109,6 +112,39 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_dialog::init())
+        // Bấm X ở cửa sổ chính: ẩn xuống khay (nếu bật) để hook vẫn ghi được thao tác (SPEC §5.5).
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
+                let app = window.app_handle();
+                let state = app.state::<AppState>();
+                let (to_tray, hinted) = {
+                    let conn = state.db.conn();
+                    let to_tray = settings::load(&conn).map(|s| s.close_to_tray).unwrap_or(true);
+                    let hinted = settings::flag(&conn, "tray_hint_shown");
+                    if to_tray && !hinted {
+                        let _ = settings::set(&conn, "tray_hint_shown", "1");
+                    }
+                    (to_tray, hinted)
+                };
+                if to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    if !hinted {
+                        notify::hint(
+                            app,
+                            "Agent Timeline vẫn chạy ở khay",
+                            "Vẫn ghi thao tác của agent. Thoát hẳn: chuột phải icon ở khay → Thoát. Đổi trong Cài đặt › Hệ thống.",
+                        );
+                    }
+                } else {
+                    // Thoát hẳn, kể cả khi cửa sổ Live còn mở.
+                    app.exit(0);
+                }
+            }
+        })
         .plugin(tauri_plugin_autostart::Builder::new().args([AUTOSTART_ARG]).build())
         .setup(|app| {
             // %APPDATA%\agent-timeline (SPEC §2.1)
@@ -197,6 +233,7 @@ pub fn run() {
             commands::uninstall_integration,
             commands::get_autostart,
             commands::open_in_editor,
+            commands::set_flag,
             commands::set_autostart,
         ])
         .run(tauri::generate_context!())

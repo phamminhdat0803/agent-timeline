@@ -366,7 +366,7 @@ Kích thước: toolbar 40px, pane header 34px, tab bar 36px, dòng bảng 30px,
 
 ### 5.5 Màn “Cài đặt”
 
-Giao diện (chủ đề màu; **Mật độ dòng** Thường/Gọn: lớp `compact` trên `.app` hạ dòng bảng 30→24px, dòng phiên 32→26px, thu đệm danh sách dự án / Gantt / trường cài đặt; lưu `localStorage` `atl.density`) · Hệ thống (**Khởi động cùng Windows**: công tắc, dùng `tauri-plugin-autostart`, ghi khoá Run của người dùng; Windows mở app kèm `--autostart` thì app chỉ nằm ở khay, không hiện cửa sổ; cửa sổ chính để `visible: false` trong `tauri.conf.json` và được hiện trong `setup` khi mở tay) · Dữ liệu (Tự gom phiên: số phút; Cơ sở dữ liệu: đường dẫn) · Thông tin (phiên bản, “Dữ liệu chỉ nằm trên máy này.”).
+Giao diện (chủ đề màu; **Mật độ dòng** Thường/Gọn: lớp `compact` trên `.app` hạ dòng bảng 30→24px, dòng phiên 32→26px, thu đệm danh sách dự án / Gantt / trường cài đặt; lưu `localStorage` `atl.density`) · Hệ thống (**Khởi động cùng Windows**: công tắc, dùng `tauri-plugin-autostart`, ghi khoá Run của người dùng; Windows mở app kèm `--autostart` thì app chỉ nằm ở khay, không hiện cửa sổ; cửa sổ chính để `visible: false` trong `tauri.conf.json` và được hiện trong `setup` khi mở tay; **Đóng cửa sổ thì thu xuống khay**: mặc định bật, bấm X ở cửa sổ chính chỉ ẩn cửa sổ để máy chủ vẫn nhận thao tác; lần đầu hiện thông báo “Agent Timeline vẫn chạy ở khay”; tắt thì bấm X là thoát hẳn, kể cả khi cửa sổ Live còn mở) · Thông báo (**Agent đang chờ bạn**, **Phiên đã xong**: công tắc, §5.7) · Dữ liệu (Tự gom phiên: số phút; Cơ sở dữ liệu: đường dẫn) · Thông tin (phiên bản, “Dữ liệu chỉ nằm trên máy này.”).
 *Bổ sung:* sửa cổng, sửa `idle_minutes`, mở thư mục dữ liệu, sao lưu DB.
 
 ### 5.6 Màn hình Live
@@ -388,16 +388,30 @@ Icon app ở khay hệ thống, thêm huy hiệu tròn màu ở góc dưới ph�
 - Bấm trái: mở cửa sổ chính. Menu chuột phải: Mở Agent Timeline · Màn hình Live · Thoát.
 - Cập nhật sau mỗi lần dữ liệu đổi (`timeline:changed`), sau khi đổi cổng / khởi động lại máy chủ, và mỗi 30 giây theo nhịp quét phiên (để phiên chuyển sang “im lặng” mà không cần thao tác mới). Chỉ vẽ lại khi trạng thái đổi.
 
+**Thông báo Windows** (`notify.rs`, toast WinRT qua `tauri-winrt-notification`), kiểm tra cùng nhịp với icon khay:
+- **“{agent} đang chờ bạn?”**: phiên đang chạy mà im lặng ≥ 3 phút. Dòng 2: “{dự án} · im lặng n phút”, dòng 3: thao tác cuối (hoặc mục tiêu). Mỗi lần im lặng chỉ báo một lần; agent làm tiếp rồi im lại thì báo lần nữa.
+- **“{agent} đã xong phiên #n”**: phiên agent tự kết thúc (`end_session`, hook `SessionEnd`). Dòng 2: “{dự án} — {mục tiêu}”, dòng 3: tóm tắt hoặc “n thao tác”. Phiên bị gom vì im lặng quá `idle_minutes` không báo (nó có `ended_at` = lần hoạt động cuối, đã cũ).
+- Lần kiểm tra đầu sau khi mở app chỉ ghi nhận, không báo, để không dội thông báo cũ. Đang nhìn cửa sổ chính (hiện và có focus) thì không báo.
+- Bấm thông báo: hiện cửa sổ chính, gửi sự kiện `atl:open-session {project_id, session_id}`, giao diện mở dự án, chọn phiên và hiện cột Chi tiết.
+- Tắt từng loại trong Cài đặt › Thông báo (`notify_waiting`, `notify_done`, mặc định bật). Bản dev chưa có AppUserModelID nên thông báo mang tên PowerShell; bản cài dùng `identifier` của app.
+
 ### 5.8 Bảng lệnh Ctrl+K
 
 `CommandPalette.tsx`, chỉ ở cửa sổ chính. Ctrl+K mở/đóng hộp tìm nổi ở trên giữa. Kết quả chia nhóm, tìm không dấu (“thu gon” khớp “Thu gọn”), ↑/↓ chọn, Enter chạy, Esc đóng:
-- **Lệnh:** đi tới Tất cả dự án / Live / Kết nối MCP / Cài đặt; Tìm thao tác (chuyển ô tìm sang chế độ Thao tác và đặt con trỏ vào); Dự án mới; Mở / Thu gọn tất cả phiên; Xuất báo cáo MD / CSV / JSON (theo phạm vi đang xem: dự án, khoảng ngày, loại, từ khoá); bật/tắt dòng gọn; chủ đề sáng / tối / hệ thống; Làm mới; Màn chào. Lệnh của màn Dự án tự chuyển sang màn đó trước.
+- **Lệnh:** đi tới Tất cả dự án / Live / Kết nối MCP / Cài đặt; Tìm thao tác (chuyển ô tìm sang chế độ Thao tác và đặt con trỏ vào); Dự án mới; Mở / Thu gọn tất cả phiên; Xuất báo cáo MD / CSV / JSON (theo phạm vi đang xem: dự án, khoảng ngày, loại, từ khoá); bật/tắt dòng gọn; chủ đề sáng / tối / hệ thống; Làm mới; Màn chào. Báo cáo standup (§5.10). Lệnh của màn Dự án tự chuyển sang màn đó trước.
 - **Dự án** (tên, slug, đường dẫn), **Phiên** của 14 ngày gần nhất (`list_day_sessions`, mới nhất trước; “#15” tìm theo số), **Thao tác** (FTS `search_events`, gõ ≥ 2 ký tự, chờ 200ms). Ô trống: lệnh + 5 dự án + 5 phiên gần nhất. Tiền tố `>` chỉ lệnh, `#` chỉ phiên, `?` chỉ thao tác.
 - Chọn phiên/thao tác: mở dự án của nó, chọn đúng dòng (tự mở phiên chứa thao tác, cuộn tới) và hiện cột Chi tiết. Lệnh đi qua bus `src/commands.ts` (`CustomEvent "atl:command"`); lựa chọn chờ ở đó cho tới khi màn Dự án của đúng dự án lấy đi, vì đổi dự án sẽ xoá lựa chọn cũ.
 
 ### 5.9 Màn chào
 
 `Welcome.tsx`: hộp thoại lần đầu mở cửa sổ chính (chưa có `localStorage` `atl.welcomed`): giới thiệu ngắn, mục **Cài vào agent** (§4.6, công cụ quét được trên máy), công tắc **Khởi động cùng Windows**. “Để sau” hay “Xong” đều không hiện lại; mở lại bằng Ctrl+K → “Màn chào”. Token màu đặt cả trên `body` (lớp `dark` chép từ `.app`) để hộp thoại vẽ ở portal vẫn đúng màu.
+
+### 5.10 Báo cáo standup
+
+`StandupDialog.tsx` + `standup.ts`, mở bằng Ctrl+K → “Báo cáo standup…” hoặc menu **Xuất…** → “Báo cáo standup (sao chép)…”. Ghép từ dữ liệu sẵn có, không cần AI:
+- Khoảng: **Hôm nay** · **Hôm qua** (mặc định) · **7 ngày**, theo giờ máy, lấy các phiên có hoạt động trong khoảng (`list_day_sessions`). Đang xem một dự án thì có ô “Chỉ {dự án}” (mặc định bật).
+- Văn bản: dòng đầu “Standup · Hôm qua (Thứ Sáu 11/12)”; mỗi dự án một khối “{dự án} — n phiên · n thao tác · n file” (nhiều thao tác lên trước), mỗi phiên một dòng “• {agent}[ (đang làm)]: {mục tiêu} — {tóm tắt} · ✓ hash | ↳ hash | chưa commit”; cuối là “Tổng: n phiên · n agent · n dự án · n thao tác”.
+- Ô xem trước chỉ đọc (chọn được chữ) và nút **Sao chép** (clipboard), để dán Slack / Teams / email.
 
 ---
 
@@ -432,6 +446,7 @@ Giữ đúng tên và tham số mà UI của artifact gọi:
 | `install_integration` / `uninstall_integration` | `id` | `Integration` sau khi ghi |
 | `get_autostart` / `set_autostart` | — / `enabled` | khởi động cùng Windows |
 | `open_in_editor` | `projectId, path, line?` | mở file trong VS Code đúng dòng (§5.3); lỗi nếu file không còn |
+| `set_flag` | `key: close_to_tray\|notify_waiting\|notify_done, value` | công tắc trong Cài đặt (§5.5); `get_settings` trả kèm ba giá trị này |
 | `export_timeline` | `scope{query?, projectId?, sessionId?, from?, to?, kinds?, file?}, format: md\|csv\|json` | đường dẫn đã lưu qua hộp thoại hệ điều hành, hoặc `null` nếu huỷ |
 
 Kiểu dữ liệu dùng chung: Rust struct `#[derive(Serialize)] #[serde(rename_all="snake_case")]` và TS interface trong `src/types.ts` (viết tay; có thể sinh bằng `ts-rs` sau).

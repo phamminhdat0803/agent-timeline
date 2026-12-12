@@ -102,6 +102,7 @@ export function CommandPalette() {
       { key: "c:new", group: "Lệnh", label: "Dự án mới…", keywords: "tao them", run: onProjects("new-project") },
       { key: "c:expand", group: "Lệnh", label: "Mở tất cả phiên", hint: "Timeline dự án", keywords: "bung expand", run: onProjects("expand-all") },
       { key: "c:collapse", group: "Lệnh", label: "Thu gọn tất cả phiên", hint: "Timeline dự án", keywords: "dong collapse", run: onProjects("collapse-all") },
+      { key: "c:standup", group: "Lệnh", label: "Báo cáo standup…", hint: "Hôm qua / hôm nay / 7 ngày", keywords: "standup bao cao tom tat slack", run: () => runCommand("standup") },
       { key: "c:md", group: "Lệnh", label: "Xuất báo cáo Markdown", hint: scopeHint, keywords: "export md", run: onProjects("export-md") },
       { key: "c:csv", group: "Lệnh", label: "Xuất báo cáo CSV", hint: scopeHint, keywords: "export", run: onProjects("export-csv") },
       { key: "c:json", group: "Lệnh", label: "Xuất báo cáo JSON", hint: scopeHint, keywords: "export", run: onProjects("export-json") },

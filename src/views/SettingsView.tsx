@@ -136,6 +136,44 @@ export function SettingsView() {
               aria-label="Khởi động cùng Windows"
             />
           </div>
+          <div className="field">
+            <div className="lbl">
+              Đóng cửa sổ thì thu xuống khay<small>Bấm X chỉ ẩn cửa sổ, app vẫn ghi thao tác. Thoát hẳn: chuột phải icon ở khay → Thoát</small>
+            </div>
+            <span className="muted">{s ? (s.close_to_tray ? "Bật" : "Tắt: bấm X là thoát hẳn") : ""}</span>
+            <Switch
+              checked={!!s?.close_to_tray}
+              disabled={!s}
+              onChange={(_, v) => run(() => api.setFlag("close_to_tray", v.checked), v.checked ? "Bấm X sẽ thu xuống khay" : "Bấm X sẽ thoát hẳn app")}
+              aria-label="Đóng cửa sổ thì thu xuống khay"
+            />
+          </div>
+
+          <div className="grouph">Thông báo</div>
+          <div className="field">
+            <div className="lbl">
+              Agent đang chờ bạn<small>Báo khi phiên đang chạy mà agent im lặng ≥ 3 phút (thường là đang hỏi bạn)</small>
+            </div>
+            <span />
+            <Switch
+              checked={!!s?.notify_waiting}
+              disabled={!s}
+              onChange={(_, v) => run(() => api.setFlag("notify_waiting", v.checked), v.checked ? "Đã bật thông báo agent chờ" : "Đã tắt thông báo agent chờ")}
+              aria-label="Thông báo khi agent đang chờ bạn"
+            />
+          </div>
+          <div className="field">
+            <div className="lbl">
+              Phiên đã xong<small>Báo khi agent kết thúc phiên. Bấm thông báo để mở đúng phiên. Không báo khi bạn đang xem app</small>
+            </div>
+            <span />
+            <Switch
+              checked={!!s?.notify_done}
+              disabled={!s}
+              onChange={(_, v) => run(() => api.setFlag("notify_done", v.checked), v.checked ? "Đã bật thông báo phiên xong" : "Đã tắt thông báo phiên xong")}
+              aria-label="Thông báo khi phiên kết thúc"
+            />
+          </div>
 
           <div className="grouph">Máy chủ nhận sự kiện</div>
           <div className="field">

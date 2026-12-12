@@ -10,7 +10,8 @@ import {
   webLightTheme,
   type Theme,
 } from "@fluentui/react-components";
-import { api, isTauri, onChanged } from "./api";
+import { api, isTauri, onChanged, onOpenSession } from "./api";
+import { requestSelection } from "./commands";
 import { AppContext, type AppCtx, type Density, type Route, type ThemeMode, type ToastIntent } from "./context";
 import type { Milestone, Project, Settings, Stats } from "./types";
 import { Rail, StatusBar, TitleBar } from "./components/Chrome";
@@ -20,6 +21,7 @@ import { SettingsView } from "./views/SettingsView";
 import { LiveView } from "./views/LiveView";
 import { Welcome } from "./views/Welcome";
 import { CommandPalette } from "./components/CommandPalette";
+import { StandupDialog } from "./components/StandupDialog";
 
 const FONT = `"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif`;
 const tune = (t: Theme): Theme => ({ ...t, fontFamilyBase: FONT, fontSizeBase300: "13px", fontSizeBase200: "12px" });
@@ -81,6 +83,14 @@ export default function App({ live = false }: { live?: boolean }) {
 
   useEffect(() => {
     if (live) document.title = "Agent Timeline — Live";
+  }, [live]);
+  // Bấm thông báo Windows của một phiên: mở dự án và chọn phiên đó (SPEC §5.7).
+  useEffect(() => {
+    if (live) return;
+    return onOpenSession((projectId, sessionId) => {
+      requestSelection({ type: "session", id: sessionId }, projectId);
+      go({ view: "projects", projectId });
+    });
   }, [live]);
 
   useEffect(() => onChanged(() => setRev((r) => r + 1)), []);
@@ -214,6 +224,7 @@ export default function App({ live = false }: { live?: boolean }) {
               <StatusBar stats={stats} settings={settings} />
               <Welcome />
               <CommandPalette />
+              <StandupDialog />
             </>
           )}
         </div>

@@ -158,6 +158,9 @@ pub struct Settings {
     pub store_diff: bool,
     pub idle_minutes: i64,
     pub db_path: String,
+    pub close_to_tray: bool,
+    pub notify_waiting: bool,
+    pub notify_done: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

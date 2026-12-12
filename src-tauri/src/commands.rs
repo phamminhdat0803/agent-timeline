@@ -279,6 +279,9 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
         store_diff: s.store_diff,
         idle_minutes: s.idle_minutes,
         db_path: state.db_path.display().to_string(),
+        close_to_tray: s.close_to_tray,
+        notify_waiting: s.notify_waiting,
+        notify_done: s.notify_done,
     })
 }
 
@@ -287,6 +290,15 @@ pub async fn regenerate_token(state: State<'_, AppState>) -> Result<()> {
     settings::regenerate_token(&state.db.conn())?;
     state.write_bridge();
     Ok(())
+}
+
+/// Công tắc trong Cài đặt: thu xuống khay, thông báo (SPEC §5.5).
+#[tauri::command]
+pub async fn set_flag(state: State<'_, AppState>, key: String, value: bool) -> Result<()> {
+    if !settings::FLAGS.contains(&key.as_str()) {
+        return Err(invalid(format!("Không có cài đặt “{key}”")));
+    }
+    settings::set(&state.db.conn(), &key, if value { "1" } else { "0" })
 }
 
 #[tauri::command]

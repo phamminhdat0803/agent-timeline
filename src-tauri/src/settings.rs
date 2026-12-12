@@ -16,7 +16,15 @@ pub struct AppSettings {
     pub token: String,
     pub store_diff: bool,
     pub idle_minutes: i64,
+    /// Bấm X ở cửa sổ chính thì ẩn xuống khay thay vì thoát (SPEC §5.5).
+    pub close_to_tray: bool,
+    /// Thông báo Windows khi agent im lặng ≥ 3 phút / khi phiên kết thúc (SPEC §5.7).
+    pub notify_waiting: bool,
+    pub notify_done: bool,
 }
+
+/// Các công tắc bật/tắt giao diện được đổi (lệnh `set_flag`).
+pub const FLAGS: [&str; 4] = ["close_to_tray", "notify_waiting", "notify_done", "tray_hint_shown"];
 
 /// Ghi giá trị mặc định cho khoá nào chưa có. Token sinh ngẫu nhiên 32 byte.
 pub fn ensure_defaults(conn: &Connection) -> Result<()> {
@@ -25,6 +33,9 @@ pub fn ensure_defaults(conn: &Connection) -> Result<()> {
         ("token", random_hex(32)),
         ("store_diff", "0".to_string()),
         ("idle_minutes", DEFAULT_IDLE_MINUTES.to_string()),
+        ("close_to_tray", "1".to_string()),
+        ("notify_waiting", "1".to_string()),
+        ("notify_done", "1".to_string()),
     ];
     for (k, v) in defaults {
         conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?1, ?2)", params![k, v])?;
@@ -58,7 +69,14 @@ pub fn load(conn: &Connection) -> Result<AppSettings> {
         token: get(conn, "token")?.unwrap_or_default(),
         store_diff: get(conn, "store_diff")?.as_deref() == Some("1"),
         idle_minutes,
+        close_to_tray: get(conn, "close_to_tray")?.as_deref() != Some("0"),
+        notify_waiting: get(conn, "notify_waiting")?.as_deref() != Some("0"),
+        notify_done: get(conn, "notify_done")?.as_deref() != Some("0"),
     })
+}
+
+pub fn flag(conn: &Connection, key: &str) -> bool {
+    get(conn, key).ok().flatten().as_deref() == Some("1")
 }
 
 pub fn regenerate_token(conn: &Connection) -> Result<String> {
